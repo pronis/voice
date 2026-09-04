@@ -4,10 +4,15 @@ The models themselves are a review-day download; what has to be right here is
 the conversion at each seam, and that is what these exercise.
 """
 
+import math
 from array import array
+from types import SimpleNamespace
+
+import pytest
 
 from hai_voice.audio import read_wav, wav_bytes
 from hai_voice.engines.kokoro import KOKORO_RATE, KokoroSynthesizer, ToneSynthesizer
+from hai_voice.engines.parakeet import ParakeetTranscriber, confidence_of
 from hai_voice.engines.silero import FRAME_SIZE_16K, SileroVAD
 from hai_voice.engines.whisper import FasterWhisperTranscriber
 from hai_voice.interfaces import VadEvent
@@ -120,3 +125,45 @@ def test_kokoro_adapter_says_nothing_for_empty_text():
 def test_tone_synthesizer_yields_one_chunk_per_word():
     chunks = list(ToneSynthesizer(samples_per_word=8).stream("one two three"))
     assert [len(chunk) for chunk in chunks] == [8, 8, 8]
+
+
+class FakeParakeetModel:
+    """Stands in for `onnx_asr.load_model(...).with_timestamps()`."""
+
+    def __init__(self, text, logprobs):
+        self.result = SimpleNamespace(text=text, logprobs=logprobs, tokens=None, timestamps=None)
+        self.calls = []
+
+    def recognize(self, waveform, **kwargs):
+        self.calls.append((waveform, kwargs))
+        return self.result
+
+
+def test_parakeet_adapter_hands_a_wav_path_straight_over(tmp_path):
+    model = FakeParakeetModel("  See you Saturday. ", [-0.05, -0.1])
+    path = tmp_path / "voice.wav"
+    path.write_bytes(wav_bytes(array("h", [0] * 16)))
+
+    transcript = ParakeetTranscriber(model, read_audio=lambda p: ([], 48_000)).transcribe_file(
+        str(path)
+    )
+
+    assert model.calls == [(str(path), {})]
+    assert transcript.text == "See you Saturday."
+    assert transcript.confidence == pytest.approx(math.exp(-0.075))
+
+
+def test_parakeet_adapter_decodes_containers_onnx_asr_cannot_read(tmp_path):
+    model = FakeParakeetModel("bonjour", [-0.2])
+    path = tmp_path / "voice.opus"
+
+    ParakeetTranscriber(model, read_audio=lambda p: ([0.0, 0.5], 48_000)).transcribe_file(str(path))
+
+    waveform, kwargs = model.calls[0]
+    assert waveform == [0.0, 0.5]
+    assert kwargs == {"sample_rate": 48_000, "channel": "mean"}
+
+
+def test_parakeet_confidence_is_zero_when_nothing_was_decoded():
+    assert confidence_of([]) == 0.0
+    assert confidence_of(None) == 0.0

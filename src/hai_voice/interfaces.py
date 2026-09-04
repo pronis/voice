@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 
@@ -50,6 +51,25 @@ class WakeWord(Protocol):
 @runtime_checkable
 class Transcriber(Protocol):
     def transcribe(self, samples: Sequence[int], rate: int) -> str: ...
+
+
+@dataclass(frozen=True)
+class Transcript:
+    """A batch transcription and how much the decoder believed it.
+
+    `confidence` is the mean per-token probability in [0, 1]; 0.0 when nothing was
+    decoded. Batch work has no speaker to ask, so the number rides along and the
+    caller decides what a weak transcript is allowed to claim.
+    """
+
+    text: str
+    confidence: float
+
+
+@runtime_checkable
+class FileTranscriber(Protocol):
+    def transcribe_file(self, path: str) -> Transcript:
+        """Transcribe a whole audio file — the batch seam, next to live `Transcriber`."""
 
 
 @runtime_checkable
