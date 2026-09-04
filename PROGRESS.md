@@ -1,2 +1,3 @@
 # Progress
 - 2026-09-04 voice | Blueprint slot 10 voice turn: WAV -> VAD -> STT -> gateway -> streaming TTS with barge-in | done | Pipeline, engine adapters (Silero/faster-whisper/Kokoro, lazily imported) and 29 offline tests including scripted barge-in; no framework, reasons in the commit body | 9dfc977
+- 2026-09-04 voice | Voice V2: batch voice-note transcription (BG3 job `voice-transcribe`) | done | scripts/transcribe_queue.py + Parakeet TDT 0.6B v3 ONNX INT8 adapter behind a FileTranscriber seam, transcript line doubles as the resume marker, low confidence written flagged; 14 new offline tests over a synthetic vault | 2a1ed82
