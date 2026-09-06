@@ -82,7 +82,12 @@ def transcribe_note(
     min_confidence: float = DEFAULT_MIN_CONFIDENCE,
     dry_run: bool = False,
 ) -> bool:
-    """Fill in every un-transcribed audio embed in one note. True when the note changed."""
+    """Fill in every un-transcribed audio embed in one note. True when the note changed.
+
+    dry_run counts the embeds that would be sent to the model without loading it or
+    opening the audio — the report's transcribed/low_confidence split isn't available
+    since no transcript was ever produced.
+    """
     lines = note.read_text(encoding="utf-8").splitlines()
     out: list[str] = []
     changed = False
@@ -110,6 +115,11 @@ def transcribe_note(
             report.missing.append(name)
             continue
 
+        if dry_run:
+            # a preview must never pay for the model call whose result it discards
+            report.transcribed.append(name)
+            continue
+
         try:
             transcript = transcriber.transcribe_file(str(audio))
         except Exception as error:  # one unreadable container must not end the batch
@@ -123,7 +133,7 @@ def transcribe_note(
         out.append(transcript_line(transcript, min_confidence, indent))
         changed = True
 
-    if changed and not dry_run:
+    if changed:
         note.write_text("\n".join(out) + "\n", encoding="utf-8")
     return changed
 

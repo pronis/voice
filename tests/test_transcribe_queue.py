@@ -195,11 +195,13 @@ def test_one_unreadable_note_does_not_end_the_batch(vault):
 
 def test_dry_run_reports_without_writing(vault):
     before = note_of(vault)
-    report = run(vault, ScriptedFileTranscriber(Transcript("See you Saturday.", 0.94)),
-                 dry_run=True)
+    transcriber = ScriptedFileTranscriber(Transcript("See you Saturday.", 0.94))
+    report = run(vault, transcriber, dry_run=True)
 
     assert report.transcribed == ["voice-20230304-1422.wav"]
     assert note_of(vault) == before
+    # a preview must never pay for the model call whose result it discards
+    assert transcriber.seen == []
 
 
 def test_transcript_line_is_one_line_and_confidence_default_is_a_probability():
