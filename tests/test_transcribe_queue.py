@@ -220,4 +220,9 @@ def test_an_empty_queue_never_loads_the_model(vault, monkeypatch):
     run(vault, ScriptedFileTranscriber(Transcript("See you Saturday.", 0.94)))
     monkeypatch.setenv("HAI_TEXTING_VAULT", str(vault))
 
-    assert main([]) == 0  # every embed already marked, so LazyParakeet never imports onnx-asr
+    loads: list[str] = []
+    monkeypatch.setattr("hai_voice.engines.parakeet.load", lambda *a, **k: loads.append("load"))
+
+    assert main([]) == 0
+    # every embed already marked, so LazyParakeet must never reach parakeet.load
+    assert loads == []

@@ -18,7 +18,13 @@ set +e
 "$UV" run --no-sync pytest -q -p no:cacheprovider tests
 rc=$?
 set -e
-if [ "$rc" = 5 ]; then echo "OK: ruff; no tests collected yet"; exit 0; fi
+if [ "$rc" = 5 ]; then
+  if [ -d tests ] && find tests -name 'test_*.py' -print -quit | grep -q .; then
+    echo "FAIL: pytest collected nothing (rc=5) though tests/ has test files — a broken import is hiding the whole suite"
+    exit 1
+  fi
+  echo "OK: ruff; no tests collected yet"; exit 0
+fi
 [ "$rc" = 0 ] || exit "$rc"
 # A task's sandbox bind-mounts /dev/null over denied dotfiles, so `git status`
 # inside one reports untracked entries the runner never sees. Drop char devices,
