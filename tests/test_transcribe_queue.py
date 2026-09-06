@@ -126,6 +126,37 @@ def test_missing_attachment_is_reported_and_leaves_no_marker(vault):
     assert "transcript" not in note_of(vault)
 
 
+def test_traversal_attachment_name_is_rejected_and_leaves_no_marker(vault, tmp_path):
+    outside = tmp_path / "Recordings"
+    outside.mkdir()
+    shutil.copy(vault / "Attachments" / "voice-20230304-1422.wav", outside / "x.wav")
+    name = "../Recordings/x.wav"
+    (vault / "sam.md").write_text(NOTE.format(name=name))
+    transcriber = ScriptedFileTranscriber(Transcript("never reached", 0.9))
+
+    report = run(vault, transcriber)
+
+    assert report.rejected == [name]
+    assert transcriber.seen == []
+    assert "transcript" not in note_of(vault)
+
+
+def test_absolute_attachment_name_is_rejected_and_leaves_no_marker(vault, tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    target = outside / "private.wav"
+    shutil.copy(vault / "Attachments" / "voice-20230304-1422.wav", target)
+    name = str(target)
+    (vault / "sam.md").write_text(NOTE.format(name=name))
+    transcriber = ScriptedFileTranscriber(Transcript("never reached", 0.9))
+
+    report = run(vault, transcriber)
+
+    assert report.rejected == [name]
+    assert transcriber.seen == []
+    assert "transcript" not in note_of(vault)
+
+
 def test_one_unreadable_file_does_not_end_the_batch(vault):
     shutil.copy(
         vault / "Attachments" / "voice-20230304-1422.wav",
@@ -164,7 +195,8 @@ def test_transcript_line_is_one_line_and_confidence_default_is_a_probability():
 def test_report_summary_counts_every_outcome():
     report = QueueReport(transcribed=["a"], skipped=["b"], low_confidence=["a"], missing=["c"])
     assert report.summary() == (
-        "1 transcribed (1 flagged low-confidence), 1 already done, 1 missing, 0 failed"
+        "1 transcribed (1 flagged low-confidence), 1 already done, 1 missing, "
+        "0 rejected, 0 failed"
     )
 
 

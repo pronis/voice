@@ -40,6 +40,7 @@ class QueueReport:
     skipped: list[str] = field(default_factory=list)
     low_confidence: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    rejected: list[str] = field(default_factory=list)
     failed: list[tuple[str, str]] = field(default_factory=list)
 
     def summary(self) -> str:
@@ -47,7 +48,7 @@ class QueueReport:
             f"{len(self.transcribed)} transcribed "
             f"({len(self.low_confidence)} flagged low-confidence), "
             f"{len(self.skipped)} already done, {len(self.missing)} missing, "
-            f"{len(self.failed)} failed"
+            f"{len(self.rejected)} rejected, {len(self.failed)} failed"
         )
 
 
@@ -98,7 +99,13 @@ def transcribe_note(
             report.skipped.append(name)
             continue
 
-        audio = vault / ATTACHMENTS_DIR / name
+        attachments = (vault / ATTACHMENTS_DIR).resolve()
+        audio = (vault / ATTACHMENTS_DIR / name).resolve()
+        if not audio.is_relative_to(attachments):
+            # `name` comes from hai-texting message bodies, which are third-party text:
+            # a `..` traversal or an absolute path must not escape Attachments/.
+            report.rejected.append(name)
+            continue
         if not audio.is_file():
             report.missing.append(name)
             continue
@@ -180,6 +187,8 @@ def main(argv: list[str] | None = None) -> int:
 
     report = run(vault, LazyParakeet(args.model), args.min_confidence, args.dry_run)
     print(f"{'would write: ' if args.dry_run else ''}{report.summary()}")
+    for name in report.rejected:
+        print(f"rejected (escapes {ATTACHMENTS_DIR}/): {name}")
     for name, reason in report.failed:
         print(f"failed: {name}: {reason}")
     return 1 if report.failed else 0
