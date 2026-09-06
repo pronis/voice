@@ -177,6 +177,22 @@ def test_one_unreadable_file_does_not_end_the_batch(vault):
     assert "transcript" not in (vault / "collaborator.md").read_text()
 
 
+def test_one_unreadable_note_does_not_end_the_batch(vault):
+    # sorts before "sam.md" so the bad note is hit first and the rest of the walk
+    # (and the summary print) must still happen after it raises.
+    bad = vault / "adam.md"
+    bad.write_bytes(b"\xff\xfe\x00broken")
+
+    report = run(vault, ScriptedFileTranscriber(Transcript("See you Saturday.", 0.94)))
+
+    assert report.transcribed == ["voice-20230304-1422.wav"]
+    assert [name for name, _ in report.failed] == ["adam.md"]
+    assert report.summary() == (
+        "1 transcribed (0 flagged low-confidence), 0 already done, 0 missing, "
+        "0 rejected, 1 failed"
+    )
+
+
 def test_dry_run_reports_without_writing(vault):
     before = note_of(vault)
     report = run(vault, ScriptedFileTranscriber(Transcript("See you Saturday.", 0.94)),

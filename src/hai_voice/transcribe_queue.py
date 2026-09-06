@@ -136,7 +136,10 @@ def run(
 ) -> QueueReport:
     report = QueueReport()
     for note in notes(vault):
-        transcribe_note(note, vault, transcriber, report, min_confidence, dry_run)
+        try:
+            transcribe_note(note, vault, transcriber, report, min_confidence, dry_run)
+        except (OSError, UnicodeDecodeError) as error:  # one unreadable note must not end the batch
+            report.failed.append((note.name, f"{type(error).__name__}: {error}"))
     return report
 
 
