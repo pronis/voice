@@ -64,6 +64,14 @@ class StreamingTranscriber(Protocol):
 
     Finding the end of an utterance is not this seam's job — `VAD` owns that, and an
     engine with its own endpointing must not be allowed to disagree with it.
+
+    What is guaranteed is that the text never gets shorter, not that it only ever
+    gains a suffix: a beam search legitimately revises a word it decoded earlier, and
+    the longer, corrected hypothesis is the better one to show. Suppressing it to
+    keep a strict prefix would freeze a transcript the engine already knows is wrong.
+    So a caller replaces the text it is showing rather than appending to it, and an
+    implementation whose engine can hand back something SHORTER suppresses that
+    itself — the caller is never shown a retreat.
     """
 
     def reset(self) -> None:
@@ -77,9 +85,10 @@ class StreamingTranscriber(Protocol):
         final transcript, or `None` if nothing was heard.
 
         Engines hold a tail no `accept_frame` ever returned, so this may be the first
-        and only sight of the last words. It still extends the last partial, which is
-        what lets a caller replace a partial in place. It does not end the turn —
-        `reset` does, and a caller calls `finish` then `reset`.
+        and only sight of the last words — but it may equally return exactly the last
+        partial, when the utterance was already complete at the final frame. That is
+        not a fault. It does not end the turn — `reset` does, and a caller calls
+        `finish` then `reset`.
         """
 
 

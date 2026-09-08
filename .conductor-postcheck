@@ -32,7 +32,16 @@ fi
 
 echo "== live ASR: both real engines against espeak-ng speech =="
 "$UV" run --group live --no-sync python scripts/live_asr_check.py
-rc=$?
+rc_asr=$?
+
+# The adapter, not the library. live_asr_check drives sherpa-onnx directly; this
+# drives src/hai_voice/engines/sherpa_onnx.py -- the object the pipeline holds --
+# and grades the StreamingTranscriber contract against the real weights. A missing
+# package or weight reports ABSENT and exits 0, same as above.
+echo
+echo "== live streaming: the StreamingTranscriber seam against espeak-ng speech =="
+"$UV" run --group live --no-sync python scripts/live_streaming_check.py
+rc_stream=$?
 
 # The tree must be clean afterwards: conductor skips a dirty repo, so a postcheck
 # that leaves a stray file kills every task in the next pass. Char devices are the
@@ -47,5 +56,8 @@ if [ -n "$dirty" ]; then
   exit 1
 fi
 
-[ "$rc" = 0 ] || { echo "POSTCHECK FAILED: live_asr_check exited $rc"; exit 1; }
-echo "POSTCHECK OK: live_asr_check"
+[ "$rc_asr" = 0 ] || { echo "POSTCHECK FAILED: live_asr_check exited $rc_asr"; exit 1; }
+[ "$rc_stream" = 0 ] || {
+  echo "POSTCHECK FAILED: live_streaming_check exited $rc_stream"; exit 1;
+}
+echo "POSTCHECK OK: live_asr_check live_streaming_check"

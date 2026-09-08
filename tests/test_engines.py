@@ -4,18 +4,21 @@ The models themselves are a review-day download; what has to be right here is
 the conversion at each seam, and that is what these exercise.
 """
 
+import importlib
 import math
+import sys
 from array import array
 from types import SimpleNamespace
 
 import pytest
 
 from hai_voice.audio import read_wav, wav_bytes
+from hai_voice.engines import sherpa_onnx as sherpa
 from hai_voice.engines.kokoro import KOKORO_RATE, KokoroSynthesizer, ToneSynthesizer
 from hai_voice.engines.parakeet import ParakeetTranscriber, confidence_of
 from hai_voice.engines.silero import FRAME_SIZE_16K, SileroVAD
 from hai_voice.engines.whisper import FasterWhisperTranscriber
-from hai_voice.interfaces import VadEvent
+from hai_voice.interfaces import StreamingTranscriber, VadEvent
 
 
 class FakeVadIterator:
@@ -167,3 +170,178 @@ def test_parakeet_adapter_decodes_containers_onnx_asr_cannot_read(tmp_path):
 def test_parakeet_confidence_is_zero_when_nothing_was_decoded():
     assert confidence_of([]) == 0.0
     assert confidence_of(None) == 0.0
+
+
+class FakeOnlineStream:
+    """Stands in for sherpa_onnx.OnlineStream: keeps the audio and one hypothesis."""
+
+    def __init__(self):
+        self.heard = []
+        self.rates = []
+        self.pending = False
+        self.finished = False
+        self.result = ""
+
+    def accept_waveform(self, rate, samples):
+        self.rates.append(rate)
+        self.heard.extend(samples)
+        self.pending = True
+
+    def input_finished(self):
+        self.finished = True
+
+
+class FakeOnlineRecognizer:
+    """Stands in for sherpa_onnx.OnlineRecognizer: one scripted hypothesis per decode.
+
+    The real one decodes until `is_ready` goes false and leaves the hypothesis in
+    the stream, queryable at any point; this pops the script one entry per waveform
+    and parks it in the same place.
+    """
+
+    def __init__(self, *results):
+        self.results = list(results)
+        self.streams = []
+
+    def create_stream(self):
+        stream = FakeOnlineStream()
+        self.streams.append(stream)
+        return stream
+
+    def is_ready(self, stream):
+        return stream.pending
+
+    def decode_stream(self, stream):
+        stream.pending = False
+        if self.results:
+            stream.result = self.results.pop(0)
+
+    def get_result(self, stream):
+        return stream.result
+
+
+SPEECH = array("h", [1_000] * 512)
+
+
+def drive(transcriber, count):
+    return [transcriber.accept_frame(SPEECH) for _ in range(count)]
+
+
+def test_the_sherpa_adapter_is_a_streaming_transcriber():
+    adapter = sherpa.SherpaStreamingTranscriber(FakeOnlineRecognizer())
+    assert isinstance(adapter, StreamingTranscriber)
+
+
+def test_the_sherpa_module_imports_with_the_engine_absent():
+    """The gate's venv has no sherpa-onnx: a module-level import would hide the suite."""
+    assert "sherpa_onnx" not in sys.modules
+    assert importlib.reload(sherpa).REPO
+    assert "sherpa_onnx" not in sys.modules
+
+
+def test_load_names_the_dependency_group_when_the_engine_is_missing(monkeypatch):
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", None)  # makes `import sherpa_onnx` raise
+
+    with pytest.raises(ImportError, match=r"uv sync --group live"):
+        sherpa.load()
+
+
+def test_growth_is_what_extends_what_was_already_shown():
+    assert sherpa.grown("what time", "what time is") == "what time is"
+    assert sherpa.grown("", "  what  ") == "what"
+
+
+def test_a_hypothesis_that_did_not_grow_is_nothing_new():
+    assert sherpa.grown("what time", "what time") is None
+    assert sherpa.grown("", "") is None
+    assert sherpa.grown("", "   ") is None
+
+
+def test_a_revision_downward_is_suppressed_not_shown():
+    """A beam search may revise a hypothesis shorter; the seam promises it never shrinks."""
+    assert sherpa.grown("what time is it", "what time") is None
+    assert sherpa.grown("what time is it", "when") is None
+
+
+def test_the_sherpa_adapter_only_ever_reports_growth():
+    recognizer = FakeOnlineRecognizer("WHAT", "WHAT TIME", "WHAT", "WHAT TIME IS IT")
+    transcriber = sherpa.SherpaStreamingTranscriber(recognizer)
+
+    assert drive(transcriber, 4) == ["WHAT", "WHAT TIME", None, "WHAT TIME IS IT"]
+
+
+def test_the_sherpa_adapter_keeps_the_longer_text_across_a_shrink():
+    recognizer = FakeOnlineRecognizer("WHAT TIME", "WHAT", "WHAT TIME IS IT")
+    transcriber = sherpa.SherpaStreamingTranscriber(recognizer)
+
+    drive(transcriber, 3)
+
+    assert transcriber.shown == "WHAT TIME IS IT"
+
+
+def test_the_sherpa_adapter_hands_over_normalized_floats_at_the_fixed_rate():
+    recognizer = FakeOnlineRecognizer()
+    transcriber = sherpa.SherpaStreamingTranscriber(recognizer, rate=8_000)
+
+    transcriber.accept_frame(array("h", [32_767, -32_768, 0]))
+
+    stream = recognizer.streams[0]
+    assert stream.rates == [8_000]
+    assert all(-1.0 <= value <= 1.0 for value in stream.heard)
+    assert abs(stream.heard[0] - 1.0) < 1e-4
+
+
+def test_finish_pads_the_tail_and_closes_the_stream():
+    recognizer = FakeOnlineRecognizer("WHAT TIME", "WHAT TIME IS IT")
+    transcriber = sherpa.SherpaStreamingTranscriber(recognizer)
+    drive(transcriber, 1)
+    stream = recognizer.streams[0]
+    spoken = len(stream.heard)
+
+    assert transcriber.finish() == "WHAT TIME IS IT"
+    assert stream.finished
+    assert len(stream.heard) - spoken == int(16_000 * sherpa.TAIL_PADDING_SECONDS)
+    assert set(stream.heard[spoken:]) == {0.0}
+
+
+def test_finish_extends_the_last_partial_even_when_the_tail_shrinks():
+    recognizer = FakeOnlineRecognizer("WHAT TIME IS IT", "WHAT")
+    transcriber = sherpa.SherpaStreamingTranscriber(recognizer)
+    last = drive(transcriber, 1)[0]
+
+    assert transcriber.finish() == last
+
+
+def test_finish_twice_invents_nothing():
+    recognizer = FakeOnlineRecognizer("WHAT TIME", "WHAT TIME IS IT", "AND MORE")
+    transcriber = sherpa.SherpaStreamingTranscriber(recognizer)
+    drive(transcriber, 1)
+
+    assert transcriber.finish() == transcriber.finish() == "WHAT TIME IS IT"
+    assert recognizer.streams[0].heard.count(0.0) == int(16_000 * sherpa.TAIL_PADDING_SECONDS)
+
+
+def test_finish_after_hearing_nothing_is_none():
+    assert sherpa.SherpaStreamingTranscriber(FakeOnlineRecognizer()).finish() is None
+
+
+def test_reset_starts_a_fresh_stream_and_forgets_the_last_turn():
+    recognizer = FakeOnlineRecognizer("WHAT TIME", "WHAT TIME", "HELLO")
+    transcriber = sherpa.SherpaStreamingTranscriber(recognizer)
+    drive(transcriber, 1)
+    transcriber.finish()
+
+    transcriber.reset()
+
+    assert transcriber.shown == ""
+    assert drive(transcriber, 1) == ["HELLO"]
+    assert len(recognizer.streams) == 2
+
+
+def test_a_frame_after_finish_is_refused_rather_than_silently_dropped():
+    transcriber = sherpa.SherpaStreamingTranscriber(FakeOnlineRecognizer("HI"))
+    drive(transcriber, 1)
+    transcriber.finish()
+
+    with pytest.raises(RuntimeError, match="reset"):
+        transcriber.accept_frame(SPEECH)
