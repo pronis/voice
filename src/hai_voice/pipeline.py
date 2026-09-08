@@ -12,7 +12,15 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
 from .audio import SAMPLE_RATE, empty_pcm16, resample
-from .interfaces import VAD, ChatClient, Synthesizer, Transcriber, VadEvent, WakeWord
+from .interfaces import (
+    VAD,
+    ChatClient,
+    StreamingTranscriber,
+    Synthesizer,
+    Transcriber,
+    VadEvent,
+    WakeWord,
+)
 from .wake import AlwaysAwake
 
 
@@ -24,6 +32,10 @@ class Turn:
     rate: int = SAMPLE_RATE
     interrupted: bool = False
     heard_speech: bool = False
+    #: the live decode of the user's utterance, as it grew — empty without a live decoder
+    partial_transcript: str = ""
+    #: the words heard over the reply: what interrupted, kept instead of discarded
+    interruption: str = ""
 
     @property
     def spoke(self) -> bool:
@@ -41,6 +53,7 @@ class VoicePipeline:
         synthesizer: Synthesizer,
         wake_word: WakeWord | None = None,
         rate: int = SAMPLE_RATE,
+        streaming_transcriber: StreamingTranscriber | None = None,
     ) -> None:
         self.vad = vad
         self.transcriber = transcriber
@@ -48,12 +61,15 @@ class VoicePipeline:
         self.synthesizer = synthesizer
         self.wake_word = wake_word or AlwaysAwake()
         self.rate = rate
+        self.streaming_transcriber = streaming_transcriber
 
     def run_turn(self, source: Iterable[Sequence[int]]) -> Turn:
         stream = iter(source)
         turn = Turn(rate=self.rate)
         self.vad.reset()
         self.wake_word.reset()
+        if self.streaming_transcriber is not None:
+            self.streaming_transcriber.reset()
 
         speech = self._listen(stream, turn)
         if not turn.heard_speech:
@@ -80,9 +96,33 @@ class VoicePipeline:
                 turn.heard_speech = True
             if capturing:
                 speech.extend(frame)
+                partial = self._hear(frame)
+                if partial is not None:
+                    turn.partial_transcript = partial
             if event is VadEvent.SPEECH_END and capturing:
                 break
+        tail = self._close_utterance()
+        if tail is not None:
+            turn.partial_transcript = tail
         return speech
+
+    def _hear(self, frame: Sequence[int]) -> str | None:
+        """One frame into the live decoder — None when none is wired, or nothing is new."""
+        if self.streaming_transcriber is None:
+            return None
+        return self.streaming_transcriber.accept_frame(frame)
+
+    def _close_utterance(self) -> str | None:
+        """Drain the decoder's buffered tail, then clear it for the next utterance.
+
+        The user's words and the words spoken over the reply are two utterances through
+        one decoder, and this is the boundary that keeps them from running together.
+        """
+        if self.streaming_transcriber is None:
+            return None
+        tail = self.streaming_transcriber.finish()
+        self.streaming_transcriber.reset()
+        return tail
 
     def _speak(self, turn: Turn, stream: Iterator[Sequence[int]]) -> None:
         """Play out the reply, feeding the VAD the input that arrives alongside it."""
@@ -91,7 +131,7 @@ class VoicePipeline:
         try:
             for chunk in chunks:
                 played = resample(chunk.samples, chunk.rate, self.rate)
-                stop_at = self._monitor(len(played), stream)
+                stop_at = self._monitor(len(played), stream, turn)
                 if stop_at is None:
                     out.extend(played)
                     continue
@@ -104,8 +144,15 @@ class VoicePipeline:
                 close()
         turn.audio = out
 
-    def _monitor(self, played: int, stream: Iterator[Sequence[int]]) -> int | None:
+    def _monitor(self, played: int, stream: Iterator[Sequence[int]], turn: Turn) -> int | None:
         """Consume the input that arrives while `played` samples go out.
+
+        The frames go through the live decoder on the way past, so an interruption
+        keeps its words instead of throwing them away. Only the VAD decides that one
+        happened, though: the decoder is fed every frame, including the silence under
+        the reply, and an engine that hallucinates on silence would otherwise leave
+        words on a turn nobody interrupted. `_close_utterance` returns everything the
+        decoder heard, so nothing is lost by waiting for the boundary to record it.
 
         Returns how much of the chunk was actually heard before the user spoke,
         or None if the chunk finished uninterrupted.
@@ -115,6 +162,10 @@ class VoicePipeline:
             frame = next(stream, None)
             if frame is None:
                 return None
+            self._hear(frame)
             if self.vad.process(frame) is VadEvent.SPEECH_START:
+                tail = self._close_utterance()
+                if tail is not None:
+                    turn.interruption = tail
                 return min(played, (index + 1) * frame_size)
         return None
