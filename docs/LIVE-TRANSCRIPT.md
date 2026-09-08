@@ -106,10 +106,19 @@ next turn's own utterance. Nothing stitches the two together. So the system hear
 that you interrupted and what you began to say, and then treats the remainder as
 a fresh question.
 
-This is the same missing piece as the section at the end, not a second one:
-`run_turn` is called once per file and returns, so today there is no next turn to
-stitch onto. Both gaps close when a live capture session exists, and neither is
-worth building against the file entry point before then.
+Until a live session existed there was no next turn to stitch onto at all, and
+that was the honest reason nothing did it. Since `--live`, that reason is gone
+and a different one is left, which is worth stating because it is a judgement
+rather than a gap: the two halves are not the same kind of text. `turn.interruption`
+comes from the streaming decoder — upper case, unpunctuated, and measured only
+against a synthetic voice — while the next turn's transcript comes from the batch
+one. Gluing them makes one sentence in two registers and hands it to a language
+model as though it were a quotation.
+
+Whether that reads better than treating the remainder as a fresh question is a
+question about real speech, and real recorded speech is the one input this
+repository has never had. So it stays unstitched deliberately, and the first live
+session is what should settle it.
 
 ### An engine that emits text on silence would still be fed
 
@@ -134,36 +143,35 @@ declares a companion package `sherpa-onnx-core`, its source distribution declare
 nothing, and resolving without it produces an import error about a missing
 `libonnxruntime.so`. Both names are pinned in `pyproject.toml`.
 
-### It is off by default, and nothing publishes it yet
+### It is off by default outside `--live`
 
 `build_pipeline` in `src/hai_voice/assembly.py` takes `live_transcript=False`.
 Passing `True` builds the streaming decoder and fills both fields; leaving it
 alone gives exactly the pipeline that existed before this work. It is off by
 default because it is a second engine and a second model download, and because a
-turn is answered from the batch transcript either way.
+turn is answered from the batch transcript either way. `--live` turns it on,
+being the one mode with somebody watching.
 
-What is genuinely missing is the last hop: the partial transcript reaches
-`turn.partial_transcript` and stops there. Nothing publishes it, so no other
-process can see it, and the transcript strip in hai-surface has nothing to
-subscribe to.
+### Nothing carries a partial to another process
 
-It is worth being precise about why, because the obvious reading is wrong. The
-missing piece is not an event shape that somebody needs to agree on. It is that
-**there is no process to publish from.** hai-voice is a library with one entry
-point, `python -m hai_voice in.wav out.wav`: a file goes in, a file comes out,
-and it exits. It declares no dependencies, opens no socket, and has never
-touched audio hardware — `BATCH.md` has said since the first batch that the
-microphone and speaker paths do not exist.
+Inside the process, a partial is no longer stuck on the turn object:
+`session.announce_partials(pipeline, callback)` reports every one as it is
+decoded, `finish()`'s tail included, and `--live` uses that to redraw the line
+while you speak. What does not exist is anything that carries them *out* — no
+socket, no bus signal, no event — so the transcript strip in hai-surface still
+has nothing to subscribe to.
 
-A partial transcript only means anything against a clock. Wired to the entry
-point that exists today, every partial of a file would be emitted in one burst,
-faster than the audio it describes, to a surface with nobody listening. The
-event would be correct and useless, and it would then be a published contract
-that the real microphone loop has to honour before that loop has taught anyone
-what it needs.
+That is deliberate rather than unfinished. Until `--live` existed there was no
+process to publish from, and building the event against a file converter would
+have burst every partial out faster than the audio it described, to nobody. That
+particular objection is now gone; the remaining one is smaller and still real:
+**`--live` has never been run.** Committing an event shape means committing to
+what the partials look like in a live session — how often they arrive, how much
+they revise, whether the lead-in makes the first word usable — and every one of
+those is a claim about a program nobody has watched yet.
 
-So the order is: a live capture session first — something that holds a
-microphone, runs turns continuously, and stays alive between them — and the
-event defined against it, out of what it actually knows. Until that exists, the
-transcript strip is blocked on a running program, not on a schema, and building
-the schema first would not unblock it by a single day.
+So the order is: run it, watch what it actually produces, then define the event
+out of that. `announce_partials` is the seam it will attach to, and a publisher is
+a callback rather than a new interface, which is the cheap half of the work. The
+expensive half is knowing what to publish, and one real session buys more of that
+than any amount of design does.

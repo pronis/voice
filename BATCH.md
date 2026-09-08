@@ -65,6 +65,13 @@ clean, `43 passed in 0.05s`, tree clean afterwards. (Inside a task sandbox the g
   calibrate it; step 3 of the runbook is what sets it.
 - **No audio hardware has been touched.** WAV is the transport at both ends by
   design; microphone and speaker paths do not exist yet.
+  - Superseded 2026-09-08: they exist now (`src/hai_voice/devices.py`,
+    `python -m hai_voice --live`) and WAV is still the transport for everything
+    else. But the claim survives where it counts — no device has been *opened*.
+    Opening one is not something a test suite may do on a developer's machine, so
+    the adapters are thin, the decisions above them are covered, and the first
+    real session is the owner's. Read that section of README.md before trusting
+    the live path.
 - **The gateway has never answered.** `GatewayChatClient` is tested through an
   injected `urlopen`; no surface gateway was running on `:18700` to talk to.
 - **Wake word is a stub.** `AlwaysAwake` is what the pipeline ships with;
