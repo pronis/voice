@@ -138,8 +138,27 @@ default because it is a second engine and a second model download, and because a
 turn is answered from the batch transcript either way.
 
 What is genuinely missing is the last hop: the partial transcript reaches
-`turn.partial_transcript` and stops there. Nothing publishes it as an event, so
-no other process can see it, and the transcript strip in hai-surface has nothing
-to subscribe to. That is the next piece of work, and it belongs to whichever
-component owns the event stream the surface already reads — not to this package,
-which has no publishing seam at all today.
+`turn.partial_transcript` and stops there. Nothing publishes it, so no other
+process can see it, and the transcript strip in hai-surface has nothing to
+subscribe to.
+
+It is worth being precise about why, because the obvious reading is wrong. The
+missing piece is not an event shape that somebody needs to agree on. It is that
+**there is no process to publish from.** hai-voice is a library with one entry
+point, `python -m hai_voice in.wav out.wav`: a file goes in, a file comes out,
+and it exits. It declares no dependencies, opens no socket, and has never
+touched audio hardware — `BATCH.md` has said since the first batch that the
+microphone and speaker paths do not exist.
+
+A partial transcript only means anything against a clock. Wired to the entry
+point that exists today, every partial of a file would be emitted in one burst,
+faster than the audio it describes, to a surface with nobody listening. The
+event would be correct and useless, and it would then be a published contract
+that the real microphone loop has to honour before that loop has taught anyone
+what it needs.
+
+So the order is: a live capture session first — something that holds a
+microphone, runs turns continuously, and stays alive between them — and the
+event defined against it, out of what it actually knows. Until that exists, the
+transcript strip is blocked on a running program, not on a schema, and building
+the schema first would not unblock it by a single day.
