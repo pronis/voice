@@ -22,6 +22,15 @@ live = [
   "faster-whisper>=1.0",
   "onnx-asr[cpu]>=0.6",
   "soundfile>=0.12",
+  # Streaming candidates from docs/STREAMING-OPTIONS.md options 1 and 2, here to
+  # be measured rather than adopted -- nothing in src/ imports either.
+  "sherpa-onnx>=1.10",
+  # sherpa-onnx's wheel needs this (it carries libonnxruntime.so) but its sdist
+  # metadata does not declare it, so uv resolves without it and the import dies
+  # `ImportError: libonnxruntime.so: cannot open shared object file`. Named here
+  # rather than pinned in the lock by accident.
+  "sherpa-onnx-core",
+  "vosk>=0.3.45",
 ]
 
 [tool.ruff]

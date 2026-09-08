@@ -15,21 +15,63 @@ the obvious upgrade, but it would be an undated blob nobody can regenerate.
 This is a report with a floor, not a benchmark. It answers one question -- does
 the engine turn this audio into these words -- and says the number it got.
 
+Since 2026-09-08 it also drives the two streaming candidates from
+docs/STREAMING-OPTIONS.md (sherpa-onnx and Vosk) to produce the latency numbers
+that document said it could not verify. Those two are measured, never graded:
+FLOOR is a regression bar for the engines this repo ships, and lowering it so a
+candidate passes would delete the only thing it means.
+
+`RTFx` is audio duration over decode time, so 10.0 means ten seconds of speech
+decoded per second of CPU and anything above 1.0 keeps up with a speaker. The
+decode clock wraps the whole call, file read included, so all four are comparable;
+`first-partial` is measured from the first frame fed, because a live pipeline hands
+the recogniser decoded frames rather than a path.
+
     UV_PROJECT_ENVIRONMENT=.venv-live uv run --group live --no-sync \
         python scripts/live_asr_check.py
 """
 
 from __future__ import annotations
 
+import functools
 import pathlib
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 PARAKEET = "nemo-parakeet-tdt-0.6b-v3"
 WHISPER = "distil-small.en"
+# Two sizes of the same streaming architecture -- see scripts/fetch_models.py for
+# why both, and the run output for the answer.
+SHERPA = {
+    "sherpa-20M": (
+        "csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
+        "epoch-99-avg-1.int8.onnx",
+    ),
+    "sherpa-70M": (
+        "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+    ),
+}
+VOSK = "vosk-model-small-en-us-0.15"
+
+# Frames a live pipeline would hand a streaming recogniser, not a tuning knob:
+# 100 ms is the order `VoicePipeline._listen` already works in.
+FRAME_SECONDS = 0.1
+RATE = 16000
+
+# Silence around the sentence, fed to the streaming engines only. Not a thumb on
+# the scale: a mic stream is already running when speech starts and keeps running
+# after it, so a cache-based streaming encoder always has this. espeak's file
+# begins on the first phoneme instead, and measured 2026-09-08 the 70M Zipformer
+# loses its opening words without it ("BROWN FOX STUMP SOBER THE LAZY NOG" ->
+# "THE WIG BROWN FOX JUMP SOBER THE LAZY DOG"). The batch engines get the file
+# unpadded because they are handed a complete utterance by construction.
+LEAD_SECONDS = 0.5
+TAIL_SECONDS = 0.5
 
 # Chosen so a miss means the engine is broken rather than the sentence being
 # unfair. An earlier draft used "My name is the owner": espeak-ng renders a
@@ -47,7 +89,8 @@ SENTENCES = (
 # to keep right for no gain.
 SPOKEN_NUMBERS = {"ten": "10"}
 
-# Below this, something is wrong with the engine rather than with the voice.
+# Below this, something is wrong with the engine rather than with the voice. It
+# applies to the two batch engines this repo ships and to nothing else.
 # Measured 2026-09-08 once the sentences stopped testing espeak's pronunciation:
 # Parakeet 1.00 on all three, Whisper 1.00/1.00/0.91 (it heard "Reminds me" for
 # "Remind me" -- a real single-word slip, which is exactly what this should score
@@ -111,25 +154,157 @@ def whisper_engine():
     return transcribe
 
 
-def run(label: str, build, tmp: pathlib.Path) -> tuple[str, float]:
+def load_16k(path: pathlib.Path):
+    """Mono float32 at 16 kHz, which is what both streaming models were trained on.
+
+    espeak-ng writes 22050 Hz and neither sherpa-onnx nor Vosk resamples for you.
+    faster-whisper's own audio loader is already a dependency and already does
+    exactly this resample, so nothing new is added for it.
+    """
+    from faster_whisper.audio import decode_audio
+
+    return decode_audio(str(path), sampling_rate=RATE)
+
+
+def stream_frames(samples):
+    """The padded utterance, in the frame size a live pipeline would deliver."""
+    import numpy as np
+
+    def silence(seconds: float):
+        return np.zeros(int(RATE * seconds), dtype=np.float32)
+
+    samples = np.concatenate([silence(LEAD_SECONDS), samples, silence(TAIL_SECONDS)])
+    step = int(RATE * FRAME_SECONDS)
+    for start in range(0, len(samples), step):
+        yield samples[start : start + step]
+
+
+def sherpa_engine(repo: str, stem: str):
+    import sherpa_onnx
+    from huggingface_hub import hf_hub_download
+
+    # Per file, not snapshot_download: fetch_models.py pulls only the four int8
+    # graphs, and a filtered snapshot fails snapshot_download's completeness check.
+    # local_files_only, because this check times decodes -- a silent download
+    # inside a timed call would be reported as latency.
+    def local(name: str) -> str:
+        return hf_hub_download(repo, name, local_files_only=True)
+
+    recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
+        tokens=local("tokens.txt"),
+        encoder=local(f"encoder-{stem}"),
+        decoder=local(f"decoder-{stem}"),
+        joiner=local(f"joiner-{stem}"),
+        num_threads=2,
+        provider="cpu",
+    )
+
+    def transcribe(path: pathlib.Path) -> str:
+        samples = load_16k(path)
+        stream = recognizer.create_stream()
+        transcribe.first_partial = None
+        start = time.perf_counter()
+        for frame in stream_frames(samples):
+            stream.accept_waveform(RATE, frame)
+            while recognizer.is_ready(stream):
+                recognizer.decode_stream(stream)
+            if transcribe.first_partial is None and recognizer.get_result(stream).strip():
+                transcribe.first_partial = time.perf_counter() - start
+        stream.input_finished()
+        while recognizer.is_ready(stream):
+            recognizer.decode_stream(stream)
+        return recognizer.get_result(stream).strip()
+
+    return transcribe
+
+
+def vosk_engine():
+    import json
+
+    import numpy as np
+    from vosk import KaldiRecognizer, Model, SetLogLevel
+
+    SetLogLevel(-1)  # the loader prints a dozen Kaldi LOG lines otherwise
+    model = Model(model_name=VOSK)
+
+    def transcribe(path: pathlib.Path) -> str:
+        samples = load_16k(path)
+        recognizer = KaldiRecognizer(model, RATE)
+        transcribe.first_partial = None
+        start = time.perf_counter()
+        said = []
+        for frame in stream_frames(samples):
+            pcm = (np.clip(frame, -1.0, 1.0) * 32767).astype(np.int16).tobytes()
+            if recognizer.AcceptWaveform(pcm):
+                said.append(json.loads(recognizer.Result())["text"])
+            elif transcribe.first_partial is None:
+                if json.loads(recognizer.PartialResult())["partial"].strip():
+                    transcribe.first_partial = time.perf_counter() - start
+        said.append(json.loads(recognizer.FinalResult())["text"])
+        return " ".join(part for part in said if part).strip()
+
+    return transcribe
+
+
+def run(label: str, build, tmp: pathlib.Path, graded: bool = True) -> tuple[str, float]:
+    """Transcribe every sentence, timing each one.
+
+    `graded` is what FLOOR applies to. The two batch engines are the ones this
+    repo actually ships behind `Transcriber`, so a bad score there is a
+    regression. sherpa-onnx and Vosk are candidates being measured for
+    docs/STREAMING-OPTIONS.md, not engines in use — their overlap is a number to
+    read, and moving FLOOR so they clear it would delete the only thing it means.
+    """
     try:
         transcribe = build()
     except Exception as error:  # a missing weight is an absence, not a failure
         print(f"  {label}: ABSENT — {type(error).__name__}: {error}")
         return "absent", 0.0
 
-    scores = []
+    scores, rtfs, decodes, partials = [], [], [], []
     for i, sentence in enumerate(SENTENCES):
         wav = tmp / f"{label}-{i}.wav"
         render(sentence, wav)
+        seconds = wav_seconds(wav)
+        started = time.perf_counter()
         heard = transcribe(wav)
+        decode = time.perf_counter() - started
+        rtf = seconds / decode if decode else float("inf")
         score = overlap(sentence, heard)
         scores.append(score)
-        print(f"  {label} {score:.2f}  heard: {heard!r}")
+        rtfs.append(rtf)
+        decodes.append(decode)
+        first = getattr(transcribe, "first_partial", None)
+        if first is not None:
+            partials.append(first)
+        shown = f" first-partial {first * 1000:.0f}ms" if first is not None else ""
+        print(
+            f"  {label} {score:.2f}  audio {seconds:.2f}s  decode {decode:.3f}s"
+            f"  RTFx {rtf:.1f}{shown}  heard: {heard!r}"
+        )
+
     worst = min(scores)
+    timing = (
+        f"decode {sum(decodes) / len(decodes):.3f}s mean,"
+        f" RTFx {sum(rtfs) / len(rtfs):.1f} mean ({min(rtfs):.1f} worst)"
+    )
+    if partials:
+        timing += f", first partial {sum(partials) / len(partials) * 1000:.0f}ms mean"
+    else:
+        timing += ", no incremental results exposed by this API"
+    if not graded:
+        print(f"  {label}: measured (not graded) — worst overlap {worst:.2f}; {timing}")
+        return "measured", worst
     verdict = "ok" if worst >= FLOOR else "FAILED"
-    print(f"  {label}: {verdict} — worst {worst:.2f} of {len(scores)}, floor {FLOOR}")
+    print(f"  {label}: {verdict} — worst {worst:.2f} of {len(scores)}, floor {FLOOR}; {timing}")
     return verdict, worst
+
+
+def wav_seconds(path: pathlib.Path) -> float:
+    import wave
+
+    with wave.open(str(path)) as f:
+        return f.getnframes() / f.getframerate()
 
 
 def main() -> int:
@@ -143,6 +318,10 @@ def main() -> int:
             "parakeet": run("parakeet", parakeet_engine, tmp),
             "whisper": run("whisper", whisper_engine, tmp),
         }
+        for label, (repo, stem) in SHERPA.items():
+            build = functools.partial(sherpa_engine, repo, stem)
+            results[label] = run(label, build, tmp, graded=False)
+        results["vosk"] = run("vosk", vosk_engine, tmp, graded=False)
 
     failed = [name for name, (verdict, _) in results.items() if verdict == "FAILED"]
     absent = [name for name, (verdict, _) in results.items() if verdict == "absent"]

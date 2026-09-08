@@ -104,13 +104,19 @@ the same device.
 **License.** Apache-2.0.
 [github.com/k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
 
-**Latency.** Not independently measured on this hardware; sherpa-onnx's own
-streaming-Zipformer demos are marketed as real-time on CPU, but no specific
-number is cited here — see "what I could not verify."
+**Latency.** Measured here 2026-09-08 (see "Measured on this machine" below):
+first partial 47ms on the 20M model and 54ms on the 70M, decoding 29x and 16x
+faster than real time respectively on CPU alone. Both are an order of magnitude
+faster than either batch engine this repo ships.
 
 **What it does NOT give you.** English-only accuracy and vocabulary coverage
-are weaker than Whisper/Parakeet's multilingual training in general; exact WER
-for this specific model was not checked. It also does not replace the batch
+are weaker than Whisper/Parakeet's multilingual training in general, and the
+measurement below puts a number on that gap: on the same three sentences where
+both batch engines score 1.00, the 70M streaming Zipformer scores 0.67–0.91 and
+the 20M one returns an empty string for one sentence entirely. Model size buys
+back most of that — the 20M variant is not a usable candidate, the 70M one is —
+at the cost of half the speed, which at 16x real time is a cost worth paying. It
+also does not replace the batch
 `FileTranscriber` used for voice-note transcription (`engines/parakeet.py`) —
 this is a second, purpose-built live engine, not a swap-in upgrade for the
 existing one.
@@ -133,14 +139,20 @@ Zero GPU contention with the local LLM.
 **License.** Apache-2.0.
 [github.com/alphacep/vosk-api](https://github.com/alphacep/vosk-api)
 
-**Latency.** Not independently measured; Vosk is widely used for real-time
-dictation, but no specific number is cited here.
+**Latency.** Measured here 2026-09-08 (see "Measured on this machine" below):
+first partial 270ms, decoding 3.5x faster than real time on CPU alone. Fast
+enough to keep up with a speaker, but five times slower to first partial than
+sherpa-onnx and roughly the same decode throughput as the batch engines already
+in the repo — so the streaming shape, not raw speed, is what Vosk buys here.
 
 **What it does NOT give you.** Vosk's small models trade accuracy for size;
 they are noticeably behind Whisper/Parakeet-class models on WER, especially on
-accented or noisy audio. This is the cheapest option on the table and the one
-most likely to need a second look if transcript quality (not just latency)
-turns out to matter for the partial preview.
+accented or noisy audio. Measured, that is 0.64–1.00 overlap against 1.00 for
+both batch engines on the same three sentences — better than the 20M
+sherpa-onnx model, worse than the 70M one on two of the three. This is the
+cheapest option on the table and the one most likely to need a second look if
+transcript quality (not just latency) turns out to matter for the partial
+preview.
 
 ## Option 3 — GPU cache-aware NeMo streaming family
 
@@ -375,12 +387,69 @@ voice assistant, not adding a feature to this one. It is included because the
 owner asked for full-duplex/low-latency options to be laid out honestly, not
 because it fits the stated architecture.
 
+## Measured on this machine (2026-09-08)
+
+Options 1 and 2 were the only two on this page whose latency was unverifiable
+from published sources, and they are also the two the recommendation rests on,
+so they were run rather than cited. `scripts/live_asr_check.py` drives all four
+engines through the same harness; reproduce with:
+
+```
+UV_PROJECT_ENVIRONMENT=.venv-live uv run --group live --no-sync \
+    python scripts/live_asr_check.py
+```
+
+Three sentences of 3.3–4.1s, rendered by espeak-ng (`en-us`, 150 wpm), CPU only,
+no GPU involved. `RTFx` is audio duration over decode time: 16 means sixteen
+seconds of speech decoded per second of CPU, and anything above 1 keeps up with
+a speaker. `First partial` is wall-clock from the first 100ms frame fed until
+the recogniser first returns non-empty text. `Overlap` is the fraction of the
+reference's words that came back in any order — not a word error rate, and on
+three sentences it is an indication, not a WER.
+
+| Engine | Shape | First partial | Decode / utterance | RTFx | Overlap (3 sentences) |
+|---|---|---|---|---|---|
+| sherpa-onnx streaming Zipformer 20M int8 | streaming | 47ms (30–64) | 0.122s | 29.4 | 0.00 / 0.50 / 0.82 |
+| sherpa-onnx streaming Zipformer 70M int8 | streaming | 54ms (47–63) | 0.233s | 15.5 | 0.67 / 0.75 / 0.91 |
+| vosk-model-small-en-us-0.15 | streaming | 270ms (245–283) | 1.049s | 3.5 | 1.00 / 0.83 / 0.64 |
+| Parakeet TDT 0.6B v3 int8 (batch, in use today) | batch | n/a — API exposes none | 1.252s | 3.1 | 1.00 / 1.00 / 1.00 |
+| distil-small.en (batch, in use today) | batch | n/a — API exposes none | 0.995s | 3.6 | 1.00 / 1.00 / 0.91 |
+
+Both streaming engines expose real incremental results, so the first-partial
+column is measured rather than inferred. Neither batch engine does: faster-whisper
+and onnx-asr both return only a finished transcript, so there is no number to
+report for them and none is invented.
+
+**The streaming engines are fed 0.5s of silence before and after the sentence,
+and the batch engines are not.** That is not a thumb on the scale. A microphone
+stream is already running when speech starts, so a cache-based streaming encoder
+always has lead-in; espeak's file begins on the first phoneme instead, and
+without the padding the 70M model loses its opening words ("BROWN FOX STUMP
+SOBER THE LAZY NOG" becomes "THE WIG BROWN FOX JUMP SOBER THE LAZY DOG"). The
+decode clock still includes the padding while RTFx is computed against the
+unpadded sentence, so the streaming figures are understated, not flattered.
+
+**Read the accuracy column as a floor, not as WER.** espeak-ng is synthetic
+robotic speech: both batch engines handle it perfectly, and the streaming models
+clearly do not, which is itself the finding — the smaller and more specialised
+the model, the worse it copes with a voice unlike its training data. Given the
+same audio, the 70M sherpa-onnx checkpoint transcribes its own repo's human
+sample verbatim ("AFTER EARLY NIGHTFALL THE YELLOW LAMPS WOULD LIGHT UP HERE AND
+THERE THE SQUALID QUARTER OF THE BROTHELS"), so the wiring is right and the low
+scores are the voice. What the numbers establish is the latency question, which
+was the blocker; a real accuracy comparison needs recorded human speech and is
+not what this measured.
+
+**The 20M model is out.** It is the fastest thing on this page and it returned
+an empty string for one of three sentences. It is listed so the size/accuracy
+knee is visible, not as a candidate.
+
 ## Comparison table
 
 | Option | Latency | Source | Compute | GPU contention w/ local LLM | License | Code seams touched |
 |---|---|---|---|---|---|---|
-| 1. sherpa-onnx streaming Zipformer | not verified, no number cited | — | CPU (ONNX Runtime) | none | Apache-2.0 | new streaming protocol, new adapter, `_listen`/`_monitor` |
-| 2. Vosk | not verified, no number cited | — | CPU, ~50MB models | none | Apache-2.0 | same as above |
+| 1. sherpa-onnx streaming Zipformer | first partial 47ms (20M) / 54ms (70M), RTFx 29 / 16 | measured here 2026-09-08, see above | CPU (ONNX Runtime) | none | Apache-2.0 | new streaming protocol, new adapter, `_listen`/`_monitor` |
+| 2. Vosk | first partial 270ms, RTFx 3.5 | measured here 2026-09-08, see above | CPU, ~40MB model | none | Apache-2.0 | same as above |
 | 3a. FastConformer hybrid streaming multi | 0/80/480/1040ms (selectable) | [HF card](https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi) | GPU (cache-aware, no CPU RTF claimed) | yes, continuous while mic open | CC-BY-4.0 | same + heavier NeMo/ONNX runtime |
 | 3b. parakeet_realtime_eou_120m-v1 | p50 160ms / p90 280ms | [HF card](https://huggingface.co/nvidia/parakeet_realtime_eou_120m-v1) | GPU | yes | NVIDIA Open Model License (not CC-BY) | same |
 | 3c. nemotron-3.5-asr-streaming-0.6b | chunk sizes 80/160/320/560/1120ms | [HF card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | GPU | yes | open weights (not individually re-checked) | same |
@@ -395,11 +464,16 @@ because it fits the stated architecture.
 - **Moonshine's latency figures** — explicitly could not be confirmed from
   the paper in the original research pass; do not cite a number for it
   without reading the paper directly.
-- **sherpa-onnx and Vosk's actual latency numbers on this or comparable
-  hardware** — both are architecturally real-time-capable (incremental
-  decode, not re-decode), but no specific millisecond figure is published or
-  cited here for either. "CPU streaming with no GPU contention" is verified;
-  a hard latency number is not.
+- ~~sherpa-onnx and Vosk's actual latency numbers on this hardware~~ —
+  **measured 2026-09-08**, see "Measured on this machine" above: sherpa-onnx
+  first partial 47ms (20M) / 54ms (70M) at 29x / 16x real time, Vosk 270ms at
+  3.5x, all CPU-only. Both expose genuine incremental results. What is still
+  unmeasured is their **accuracy on human speech**: the harness speaks through
+  espeak-ng, which both batch engines transcribe perfectly and both streaming
+  engines do not, so the overlap scores above (0.00–0.91 sherpa-onnx, 0.64–1.00
+  Vosk) are a floor set by a synthetic voice rather than a WER. Recorded human
+  audio is what would close that, and it is the one thing on this page that
+  cannot be regenerated from a script.
 - **Whether the GPU cache-aware NeMo streaming checkpoints (Option 3) run
   acceptably on CPU at all.** Their published latency figures are GPU
   numbers; none of the three model cards checked claims or measures a
