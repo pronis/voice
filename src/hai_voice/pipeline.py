@@ -8,6 +8,7 @@ the synthesis generator mid-utterance.
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
@@ -22,6 +23,10 @@ from .interfaces import (
     WakeWord,
 )
 from .wake import AlwaysAwake
+
+# Audio handed to the live decoder before the first word, so it does not decode that
+# word badly. 0.5s is what scripts/live_asr_check.py gives the engines it measured.
+LEAD_IN_SECONDS = 0.5
 
 
 @dataclass
@@ -85,6 +90,7 @@ class VoicePipeline:
         speech = empty_pcm16()
         capturing = False
         awake = False
+        lead_in: deque[Sequence[int]] = deque(maxlen=self._lead_in_frames())
         for frame in stream:
             if not awake:
                 awake = self.wake_word.detect(frame)
@@ -94,17 +100,37 @@ class VoicePipeline:
             if event is VadEvent.SPEECH_START:
                 capturing = True
                 turn.heard_speech = True
+                for earlier in lead_in:
+                    self._hear(earlier)
+                lead_in.clear()
             if capturing:
                 speech.extend(frame)
                 partial = self._hear(frame)
                 if partial is not None:
                     turn.partial_transcript = partial
+            else:
+                lead_in.append(frame)
             if event is VadEvent.SPEECH_END and capturing:
                 break
         tail = self._close_utterance()
         if tail is not None:
             turn.partial_transcript = tail
         return speech
+
+    def _lead_in_frames(self) -> int:
+        """How many pre-speech frames the live decoder is handed when capture starts.
+
+        A streaming transducer needs audio before the first word or it decodes that
+        word badly: measured on this box, sherpa-onnx's 70M Zipformer degrades
+        "THE WIG BROWN FOX JUMP SOBER THE LAZY DOG" to "BROWN FOX STUMP SOBER THE
+        LAZY NOG" without it. `scripts/live_asr_check.py` gives the engines that
+        lead-in, so without this the running pipeline would be worse than the
+        numbers that chose the engine.
+
+        The lead-in goes to the live decoder only, never into `speech` — the batch
+        transcriber is handed exactly the samples it always was.
+        """
+        return max(1, round(LEAD_IN_SECONDS * self.rate / self.vad.frame_size))
 
     def _hear(self, frame: Sequence[int]) -> str | None:
         """One frame into the live decoder — None when none is wired, or nothing is new."""

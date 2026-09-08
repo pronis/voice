@@ -108,6 +108,38 @@ def test_an_interrupted_turn_carries_the_words_that_interrupted_it():
     assert decoder.log == ["what", "what time", "what", "what time", None, "what time is it", None]
 
 
+def test_the_decoder_gets_the_audio_before_the_first_word():
+    """A streaming transducer decodes the opening word badly with no lead-in, and the
+    benchmark that chose the engine gave it 0.5s of one. The pipeline must too."""
+    decoder = Recorder(*SCRIPT)
+    # speech starts at frame 3, so frames 0-2 are lead-in the VAD did not capture
+    pipeline = build({3: VadEvent.SPEECH_START, 5: VadEvent.SPEECH_END}, decoder)
+
+    turn = pipeline.run_turn(source(6))
+
+    assert pipeline._lead_in_frames() >= 3, "0.5s at 512-sample frames holds well over 3"
+    assert len(decoder.log) == 6, "3 lead-in frames + frames 3, 4 and 5"
+    assert turn.heard_speech
+
+
+def test_the_lead_in_never_reaches_the_batch_transcriber():
+    """Only the live decoder gets pre-speech audio; `speech` stays what it always was."""
+    lengths = []
+
+    class Watching(ScriptedTranscriber):
+        def transcribe(self, samples, rate):
+            lengths.append(len(samples))
+            return super().transcribe(samples, rate)
+
+    script = {3: VadEvent.SPEECH_START, 5: VadEvent.SPEECH_END}
+    pipeline = build(script, Recorder(*SCRIPT))
+    pipeline.transcriber = Watching("hello")
+
+    pipeline.run_turn(source(6))
+
+    assert lengths == [3 * 512], "frames 3, 4, 5 only — the lead-in is not in it"
+
+
 def test_a_turn_nobody_interrupted_keeps_no_interruption():
     """The decoder is fed the silence under the reply too, and some engines emit text
     on silence. Only the VAD says an interruption happened."""
