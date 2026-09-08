@@ -24,13 +24,21 @@ WAV in ──▶ wake word ──▶ Silero VAD ──▶ faster-whisper ──�
 frames keep reaching the VAD *while* TTS streams, so speech during a reply closes
 the synthesis generator and truncates the output at the sample the user spoke over.
 
+A live session (`src/hai_voice/session.py`) is that loop run repeatedly over one
+continuous source, with the WAV at each end replaced by a device. The frames are
+the same frames either way, which is why the whole thing stays testable without
+hardware: a list of frames and a recording stand-in for the speaker prove the same
+code path a microphone drives.
+
 ## Run one turn
 
 ```sh
-uv sync
-uv pip install silero-vad faster-whisper kokoro soundfile   # ~2 GB of weights on first use
+uv sync --group live        # ~2 GB of wheels; weights follow on first use
 uv run python -m hai_voice question.wav answer.wav --gateway http://127.0.0.1:8000
 ```
+
+`live` is a non-default dependency group, so a plain `uv sync` — and the gate —
+install none of it.
 
 Input is 16-bit mono 16 kHz WAV. The engines are **not** runtime dependencies: every
 heavy import lives inside an `engines/*.load()`, so the package, its tests and the
@@ -40,6 +48,34 @@ here asks for a GPU.
 Weights, all user-local, downloaded on first use: Silero VAD ships in its wheel
 (~2 MB), faster-whisper `distil-small.en` ~500 MB to the HuggingFace cache, Kokoro-82M
 ~330 MB.
+
+## Run a live session
+
+The other mode is the only one that opens audio hardware. It holds the microphone,
+answers turn after turn, plays each reply as it is generated, and shows the
+transcript growing while you speak.
+
+```sh
+uv run python -m hai_voice --live --gateway http://127.0.0.1:8000
+```
+
+It needs three things the file mode does not: the `live` group installed, a chat
+gateway actually answering, and a working microphone and speaker. `--turns 1` stops
+after one exchange, which is the honest first run; `--latency-ms` is the buffer knob,
+and the thing to raise first if playback breaks up.
+
+**This has never been run.** Everything under it is covered by tests against
+stand-ins, and the two device commands were checked against `parec --help` and
+`pacat --help` on the development box — but opening a microphone is not something a
+test suite may do on someone's machine, so the first real session is the owner's.
+Expect to tune `--latency-ms`, and expect the wake word to matter: `AlwaysAwake` is
+still the default, so a live session answers every voice it hears, including a
+television.
+
+Audio goes in and out through `parec` and `pacat` (`src/hai_voice/devices.py`),
+the PulseAudio compatibility tools PipeWire provides here — subprocesses rather
+than a binding, because this package declares no runtime dependencies and `--raw`
+hands over exactly the mono PCM16 the pipeline speaks.
 
 ## Wake word
 
@@ -52,7 +88,9 @@ decision, while training a custom "hey jarvis" from scratch is not.
 
 The Blueprint offers Pipecat or the lighter RealtimeSTT/RealtimeTTS. Neither earns
 its weight at this transport: RealtimeSTT/RealtimeTTS own the microphone and speaker
-by design, which is exactly the hardware these tests must not need, and Pipecat's
+by design, which is exactly the hardware these tests must not need — `--live` has
+devices now, but they are two optional seams a test replaces with a list and a
+recorder, not a framework the pipeline is built inside — and Pipecat's
 interruption lives in its async frame pipeline plus a device or WebRTC transport —
 a large dependency tree and an event loop bought for one rule (*VAD speech-start
 cancels TTS*) that is twenty lines here. What is reused is the part that matters:
@@ -66,7 +104,14 @@ The turn loop can show what it is hearing while you speak, and keep the words yo
 say when you talk over an answer. It is off by default: pass
 `build_pipeline(live_transcript=True)`, which adds a second, streaming speech
 engine (sherpa-onnx, CPU) alongside the batch one that still produces the
-transcript a turn is answered from.
+transcript a turn is answered from. `--live` turns it on for you.
+
+A partial is only worth something while it is still being spoken, and `run_turn`
+does not return until the turn is over — so anything that wants to show or publish
+one is told during the turn, by `session.announce_partials(pipeline, callback)`.
+That decorates the streaming decoder rather than adding a pipeline parameter,
+because the seam the pipeline already talks to is the exact point every partial
+passes through, `finish()`'s tail included.
 
 Read `docs/LIVE-TRANSCRIPT.md` before building anything on it. Several of its
 limits look like bugs in the consumer rather than known behaviour of the engine —
