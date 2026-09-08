@@ -16,6 +16,7 @@ from .audio import SAMPLE_RATE, empty_pcm16, resample
 from .interfaces import (
     VAD,
     ChatClient,
+    Speaker,
     StreamingTranscriber,
     Synthesizer,
     Transcriber,
@@ -59,6 +60,7 @@ class VoicePipeline:
         wake_word: WakeWord | None = None,
         rate: int = SAMPLE_RATE,
         streaming_transcriber: StreamingTranscriber | None = None,
+        speaker: Speaker | None = None,
     ) -> None:
         self.vad = vad
         self.transcriber = transcriber
@@ -67,6 +69,7 @@ class VoicePipeline:
         self.wake_word = wake_word or AlwaysAwake()
         self.rate = rate
         self.streaming_transcriber = streaming_transcriber
+        self.speaker = speaker
 
     def run_turn(self, source: Iterable[Sequence[int]]) -> Turn:
         stream = iter(source)
@@ -157,12 +160,18 @@ class VoicePipeline:
         try:
             for chunk in chunks:
                 played = resample(chunk.samples, chunk.rate, self.rate)
+                # Handed over before the input span it covers is read, so playback and
+                # the microphone advance together; see Speaker for why it must not block.
+                if self.speaker is not None:
+                    self.speaker.play(chunk.samples, chunk.rate)
                 stop_at = self._monitor(len(played), stream, turn)
                 if stop_at is None:
                     out.extend(played)
                     continue
                 out.extend(played[:stop_at])
                 turn.interrupted = True
+                if self.speaker is not None:
+                    self.speaker.stop()
                 break
         finally:
             close = getattr(chunks, "close", None)

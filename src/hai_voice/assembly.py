@@ -13,6 +13,7 @@ from .engines import kokoro, sherpa_onnx, silero, whisper
 from .engines.kokoro import ToneSynthesizer
 from .engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
 from .gateway import DEFAULT_BASE_URL, EchoChatClient, GatewayChatClient
+from .interfaces import Speaker
 from .pipeline import VoicePipeline
 from .wake import AlwaysAwake
 
@@ -24,6 +25,7 @@ def build_pipeline(
     voice: str = kokoro.DEFAULT_VOICE,
     system_prompt: str | None = None,
     live_transcript: bool = False,
+    speaker: Speaker | None = None,
 ) -> VoicePipeline:
     """The Blueprint slot 10 default: Silero VAD, faster-whisper, gateway, Kokoro.
 
@@ -33,6 +35,10 @@ def build_pipeline(
     and a second model download, and because the batch transcriber alone is what a
     turn is answered from either way — see docs/LIVE-TRANSCRIPT.md for what it does
     and does not give you.
+
+    `speaker` is where the reply is heard. Without one the reply is only collected
+    into `turn.audio`, which is all a file-in/file-out run needs — but barge-in then
+    has nothing anyone could actually interrupt, so a live session passes one.
     """
     return VoicePipeline(
         vad=silero.load(SAMPLE_RATE),
@@ -41,6 +47,7 @@ def build_pipeline(
         synthesizer=kokoro.load(voice=voice),
         wake_word=AlwaysAwake(),
         streaming_transcriber=sherpa_onnx.load(SAMPLE_RATE) if live_transcript else None,
+        speaker=speaker,
     )
 
 
@@ -50,6 +57,7 @@ def build_fake_pipeline(
     reply_template: str = "You said: {text}",
     partials: Sequence[str] = (),
     tail: str | None = None,
+    speaker: Speaker | None = None,
 ):
     """The same assembly with every engine scripted — what the tests drive.
 
@@ -66,4 +74,5 @@ def build_fake_pipeline(
         streaming_transcriber=(
             ScriptedStreamingTranscriber(*partials, tail=tail) if partials else None
         ),
+        speaker=speaker,
     )

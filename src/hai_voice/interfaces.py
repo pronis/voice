@@ -120,3 +120,34 @@ class ChatClient(Protocol):
 class Synthesizer(Protocol):
     def stream(self, text: str) -> Iterator[AudioChunk]:
         """Yield speech as it is generated; closing the generator cancels the rest."""
+
+
+@runtime_checkable
+class Speaker(Protocol):
+    """Where a reply is actually heard, so there is something to interrupt.
+
+    Without one the pipeline still fills `turn.audio` and barge-in still works on
+    paper — but nobody hears the reply, so nobody has a reason to talk over it.
+    Barge-in only becomes real once this seam is wired.
+
+    `play` hands over one chunk and returns without waiting for it to be heard. The
+    turn loop keeps the microphone in lockstep by reading the span of input that
+    matches what it just handed over, so a `play` that blocked until the audio
+    finished would read that span late and miss the interruption it exists to catch.
+
+    The chunk arrives at its own rate rather than the turn's: `turn.audio` is
+    resampled to one rate because it becomes one WAV, and doing that to the audio a
+    person actually hears would put the pipeline's nearest-neighbour resampler on
+    the only path where quality is audible.
+    """
+
+    def play(self, samples: Sequence[int], rate: int) -> None:
+        """Hand over one chunk of speech. Returns before it has been heard."""
+
+    def stop(self) -> None:
+        """Drop whatever has been handed over but not yet heard.
+
+        Barge-in is why this exists. A reply that keeps talking out of a buffer after
+        the speaker was interrupted is the failure a user notices immediately, and
+        letting the buffer drain is the default a device gives you for free.
+        """
