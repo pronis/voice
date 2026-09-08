@@ -20,9 +20,12 @@ as far as it is concerned.
 
 ## How it enters OpenJarvis
 
-Not as a plugin. Three ways in:
+Not as a plugin. Four ways in:
 
 - One turn, file in, file out: `python -m hai_voice in.wav out.wav`.
+- Transcription alone: `python -m hai_voice --transcribe in.wav` prints the text and
+  exits, loading the speech engine and nothing else — no gateway, no TTS. This is
+  what the hai-surface cockpit's microphone button spawns.
 - A live session: `python -m hai_voice --live` — the only mode that touches the
   microphone and the speaker. `--turns` stops after N; `--latency-ms` is the
   audio buffer, and the floor on how late an interruption is noticed.

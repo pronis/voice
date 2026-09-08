@@ -14,6 +14,8 @@ import pytest
 
 from hai_voice.__main__ import main
 from hai_voice.assembly import build_fake_pipeline
+from hai_voice.audio import write_wav
+from hai_voice.engines.whisper import ScriptedTranscriber
 from hai_voice.interfaces import VadEvent
 
 from .conftest import RecordingSynthesizer, ScriptedVAD
@@ -127,3 +129,75 @@ def test_live_reports_failure_when_it_heard_nothing(live, monkeypatch):
     monkeypatch.setattr(FakeMicrophone, "frames", lambda self: iter(()))
 
     assert main(["--live"]) == 1
+
+
+@pytest.fixture
+def scripted_stt(monkeypatch):
+    """Install a scripted speech engine on the transcribe-only path.
+
+    The suite must never pull faster-whisper or its 500 MB of weights, and the
+    returned stand-in also records whether it was called at all — which is how the
+    guards prove they reject a file *before* paying for the model.
+    """
+    def install(text: str) -> ScriptedTranscriber:
+        transcriber = ScriptedTranscriber(text)
+        monkeypatch.setattr("hai_voice.__main__.load_transcriber", lambda: transcriber)
+        return transcriber
+
+    return install
+
+
+def test_transcribe_prints_the_transcript_and_nothing_else(scripted_stt, tmp_path, capsys):
+    """The caller is another process reading stdout, so anything else on it is noise."""
+    scripted_stt("what time is it")
+    wav = tmp_path / "question.wav"
+    write_wav(str(wav), array("h", [800] * 1600))
+
+    assert main(["--transcribe", str(wav)]) == 0
+    assert capsys.readouterr().out == "what time is it\n"
+
+
+def test_transcribe_of_silence_is_an_empty_line_not_a_failure(scripted_stt, tmp_path, capsys):
+    """A recording nobody spoke into transcribes to nothing, which is an answer."""
+    scripted_stt("")
+    wav = tmp_path / "silence.wav"
+    write_wav(str(wav), array("h", [0] * 1600))
+
+    assert main(["--transcribe", str(wav)]) == 0
+    assert capsys.readouterr().out == "\n"
+
+
+def test_transcribe_reports_a_file_it_cannot_read_without_loading_the_engine(
+    scripted_stt, tmp_path, capsys
+):
+    transcriber = scripted_stt("never spoken")
+
+    for path in (tmp_path / "gone.wav", tmp_path / "notes.txt"):
+        if path.suffix == ".txt":
+            path.write_text("this is not a RIFF header")
+        assert main(["--transcribe", str(path)]) == 1
+        err = capsys.readouterr().err
+        assert str(path) in err and err.count("\n") == 1, "one line, naming the file"
+
+    assert transcriber.calls == [], "the model is never paid for on a file that cannot be read"
+
+
+def test_transcribe_refuses_a_rate_it_would_have_to_resample(scripted_stt, tmp_path, capsys):
+    """Resampling is not this entry point's job: a wrong rate is the caller's bug,
+    and transcribing it anyway would return plausible nonsense."""
+    transcriber = scripted_stt("never spoken")
+    wav = tmp_path / "slow.wav"
+    write_wav(str(wav), array("h", [800] * 800), rate=8_000)
+
+    assert main(["--transcribe", str(wav)]) == 1
+    assert "8000 Hz" in capsys.readouterr().err
+    assert transcriber.calls == []
+
+
+def test_transcribe_and_live_are_not_the_same_run(tmp_path):
+    """--live opens the microphone; --transcribe reads a file. Guessing between them
+    would open audio hardware for a caller that only handed over a recording."""
+    with pytest.raises(SystemExit) as exit_code:
+        main(["--live", "--transcribe", str(tmp_path / "in.wav")])
+
+    assert exit_code.value.code == 2

@@ -77,6 +77,28 @@ the PulseAudio compatibility tools PipeWire provides here — subprocesses rathe
 than a binding, because this package declares no runtime dependencies and `--raw`
 hands over exactly the mono PCM16 the pipeline speaks.
 
+## Transcribe one file
+
+The third mode answers nothing and says nothing — it turns one recording into text
+and exits.
+
+```sh
+uv run python -m hai_voice --transcribe question.wav
+```
+
+It exists because another process wants the words, not a conversation: the hai-surface
+cockpit's microphone button captures 16 kHz mono PCM in the browser and its gateway
+spawns this in hai-voice's own venv, the way every sidecar is reached — over a process
+boundary, never by importing across repos. Only the speech engine is loaded, so no chat
+gateway has to be answering and Kokoro need not even be installed.
+
+The transcript goes to stdout and nothing else does, so the caller can read the pipe as
+the answer. A recording nobody spoke into prints an empty line and exits 0, which is a
+true answer and not a failure; a file that is missing, is not a WAV, is not 16-bit, or
+is not 16 kHz exits non-zero with one line on stderr. Converting a rate or a width is
+deliberately not this mode's job — a caller that resamples wrong would get plausible
+nonsense back rather than an error.
+
 ## Wake word
 
 Stubbed behind `WakeWord` (`src/hai_voice/wake.py`); `AlwaysAwake` is the default and

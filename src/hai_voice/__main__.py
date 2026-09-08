@@ -7,16 +7,23 @@ play the WAV back. No hardware is touched here.
 audio hardware: it holds the microphone open and answers turn after turn through
 the speaker, which is what makes barge-in something a person can actually do
 rather than something the tests assert about. See README.md for the runbook.
+
+`python -m hai_voice --transcribe in.wav` is the third mode: speech to text and
+nothing else, for a caller that has audio and wants words back. It loads the
+speech engine alone, so no gateway has to be answering and no TTS has to be
+installed for a recording to become text.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+import wave
 
 from .assembly import build_pipeline
 from .audio import SAMPLE_RATE, frames, read_wav, write_wav
 from .devices import DEFAULT_LATENCY_MS, Microphone, PipeWireSpeaker
+from .engines.whisper import load as load_transcriber
 from .gateway import DEFAULT_BASE_URL
 from .session import announce_partials, run_session
 
@@ -32,6 +39,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="hold the microphone and answer turns until interrupted (opens audio hardware)",
     )
+    parser.add_argument(
+        "--transcribe",
+        metavar="WAV",
+        help="print the transcript of one 16-bit mono 16 kHz WAV and exit; no gateway, no reply",
+    )
     parser.add_argument("--turns", type=int, default=None, help="--live: stop after N turns")
     parser.add_argument(
         "--latency-ms",
@@ -40,6 +52,11 @@ def main(argv: list[str] | None = None) -> int:
         help="--live: audio buffer; the floor on how late an interruption is noticed",
     )
     args = parser.parse_args(argv)
+
+    if args.transcribe:
+        if args.live or args.input or args.output:
+            parser.error("--transcribe reads one file; it takes no other file and not --live")
+        return run_transcribe(args)
 
     if args.live:
         if args.input or args.output:
@@ -64,6 +81,31 @@ def run_file(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     write_wav(args.output, turn.audio, turn.rate)
     print(f"heard: {turn.transcript}\nsaid:  {turn.reply}"
           f"{' (interrupted)' if turn.interrupted else ''}")
+    return 0
+
+
+def run_transcribe(args: argparse.Namespace) -> int:
+    """One WAV in, its transcript on stdout — the mode another process spawns.
+
+    A bad file exits non-zero instead of raising, because the caller is a gateway
+    reading two pipes, not a person reading a traceback. Silence is not a failure:
+    an empty transcript is the true answer for a recording nobody spoke into, and
+    the caller can tell it from an error by the exit code.
+    """
+    try:
+        samples, rate = read_wav(args.transcribe)
+    except (OSError, wave.Error) as error:
+        print(f"{args.transcribe}: {error}", file=sys.stderr)
+        return 1
+    except ValueError as error:  # read_wav's own rejection already names the file
+        print(error, file=sys.stderr)
+        return 1
+
+    if rate != SAMPLE_RATE:
+        print(f"{args.transcribe}: expected {SAMPLE_RATE} Hz input, got {rate} Hz", file=sys.stderr)
+        return 1
+
+    print(load_transcriber().transcribe(samples, rate))
     return 0
 
 
