@@ -53,6 +53,36 @@ class Transcriber(Protocol):
     def transcribe(self, samples: Sequence[int], rate: int) -> str: ...
 
 
+@runtime_checkable
+class StreamingTranscriber(Protocol):
+    """Words while they are still being spoken, so a partial can be shown and an
+    interruption can be kept instead of thrown away.
+
+    A frame is a frame whether it arrived while listening or over playback, so the
+    same decoder serves both callers. The sample rate is fixed when the decoder is
+    built: a live stream does not change rate mid-utterance.
+
+    Finding the end of an utterance is not this seam's job — `VAD` owns that, and an
+    engine with its own endpointing must not be allowed to disagree with it.
+    """
+
+    def reset(self) -> None:
+        """Forget everything heard so far, so one instance serves many turns."""
+
+    def accept_frame(self, frame: Sequence[int]) -> str | None:
+        """One fixed-size frame in, the transcript so far out — `None` when nothing is new."""
+
+    def finish(self) -> str | None:
+        """No more audio this utterance: decode what is still buffered and return the
+        final transcript, or `None` if nothing was heard.
+
+        Engines hold a tail no `accept_frame` ever returned, so this may be the first
+        and only sight of the last words. It still extends the last partial, which is
+        what lets a caller replace a partial in place. It does not end the turn —
+        `reset` does, and a caller calls `finish` then `reset`.
+        """
+
+
 @dataclass(frozen=True)
 class Transcript:
     """A batch transcription and how much the decoder believed it.

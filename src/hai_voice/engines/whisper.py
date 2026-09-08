@@ -43,6 +43,44 @@ class ScriptedTranscriber:
         return self.transcripts[index]
 
 
+class ScriptedStreamingTranscriber:
+    """Replays one partial per frame — the live-STT stand-in for partials and barge-in.
+
+    A scripted partial identical to the one before it comes back as `None`, which is
+    how a real decoder says it has heard nothing new since the last frame. Frames past
+    the end of the script are silence.
+
+    `tail` is the final transcript only `finish` reveals — the buffered ending a real
+    streaming decoder cannot emit until the audio stops. Script it as an extension of
+    the last partial, because that is the contract the seam promises.
+    """
+
+    def __init__(self, *partials: str, tail: str | None = None) -> None:
+        self.partials = list(partials)
+        self.tail = tail
+        self.frames_seen = 0
+        self.last: str | None = None
+
+    def reset(self) -> None:
+        self.frames_seen = 0
+        self.last = None
+
+    def accept_frame(self, frame: Sequence[int]) -> str | None:
+        index = self.frames_seen
+        self.frames_seen += 1
+        if index >= len(self.partials):
+            return None
+        if index and self.partials[index] == self.partials[index - 1]:
+            return None
+        self.last = self.partials[index]
+        return self.last
+
+    def finish(self) -> str | None:
+        if self.last is None:
+            return None
+        return self.tail or self.last
+
+
 def load(
     model_size: str = DEFAULT_MODEL,
     device: str = "cpu",
