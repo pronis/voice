@@ -1,4 +1,10 @@
 .venv/
+# The live engines get their own environment: .conductor-check runs
+# `uv sync --locked --all-extras`, which does not include the `live`
+# dependency-group and therefore UNINSTALLS it from whatever venv it syncs. One
+# gate run would otherwise wipe ~1.5 GB of engine wheels out from under a live
+# check that was mid-flight.
+.venv-live/
 __pycache__/
 *.pyc
 .pytest_cache/

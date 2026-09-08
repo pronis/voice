@@ -14,6 +14,15 @@ packages = ["src/hai_voice"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
+# The real engines, kept out of the default sync on purpose: they are ~1.5 GB of
+# wheels and model weights, and every test in `tests/` runs against stand-ins.
+# `uv sync --group live` opts in; `uv sync --all-extras`, which is what
+# .conductor-check runs, does not touch a non-default dependency-group.
+live = [
+  "faster-whisper>=1.0",
+  "onnx-asr[cpu]>=0.6",
+  "soundfile>=0.12",
+]
 
 [tool.ruff]
 line-length = 100

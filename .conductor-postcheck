@@ -1,0 +1,51 @@
+#!/bin/sh
+# conductor postcheck: runs once at the end of a pass, unsandboxed, after the
+# commits have landed. It grades nothing and reverts nothing -- its job is to run
+# what is too slow or too heavy for a per-task gate and put the answer in the
+# rundown.
+#
+# What it buys: every test under tests/ runs against stand-ins -- 46 of them in
+# 0.07s, which is the honest signature of a suite that has never seen a model.
+# They prove the wiring. This drives the real Parakeet and Whisper weights
+# against real speech and reports what came back.
+#
+# Costs no tokens: both engines run locally on CPU, and the speech is rendered by
+# espeak-ng at run time.
+#
+# The live engines live in their own environment on purpose. `.conductor-check`
+# runs `uv sync --locked --all-extras`, which does not include the `live`
+# dependency-group, so uv UNINSTALLS those packages from whatever venv it syncs.
+# Sharing one venv means a gate run wipes ctranslate2 and onnxruntime out from
+# under this check -- measured 2026-09-08, mid-download.
+set -u
+unset DISPLAY WAYLAND_DISPLAY
+cd "$(dirname "$0")"
+UV="$HOME/.local/bin/uv"
+export UV_PROJECT_ENVIRONMENT=.venv-live
+
+if [ ! -d "$UV_PROJECT_ENVIRONMENT" ]; then
+  echo "POSTCHECK ABSENT: no $UV_PROJECT_ENVIRONMENT — the engines are not installed on this box."
+  echo "Install with: UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --group live"
+  echo "Then fetch the weights: UV_PROJECT_ENVIRONMENT=.venv-live $UV run --group live python scripts/fetch_models.py"
+  exit 0
+fi
+
+echo "== live ASR: both real engines against espeak-ng speech =="
+"$UV" run --group live --no-sync python scripts/live_asr_check.py
+rc=$?
+
+# The tree must be clean afterwards: conductor skips a dirty repo, so a postcheck
+# that leaves a stray file kills every task in the next pass. Char devices are the
+# sandbox's own bind-mount litter, never a real edit.
+echo
+dirty=$(git status --porcelain -uall | while IFS= read -r line; do
+  p=${line#???}
+  [ -c "$p" ] || printf '%s\n' "$line"
+done)
+if [ -n "$dirty" ]; then
+  echo "POSTCHECK FAILED: left the tree dirty — $(printf '%s\n' "$dirty" | head -3 | tr '\n' ' ')"
+  exit 1
+fi
+
+[ "$rc" = 0 ] || { echo "POSTCHECK FAILED: live_asr_check exited $rc"; exit 1; }
+echo "POSTCHECK OK: live_asr_check"
