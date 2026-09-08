@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from hai_voice.assembly import build_fake_pipeline
 from hai_voice.engines.kokoro import ToneSynthesizer
 from hai_voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
 from hai_voice.gateway import EchoChatClient
@@ -106,6 +107,19 @@ def test_an_interrupted_turn_carries_the_words_that_interrupted_it():
     assert turn.partial_transcript == "what time", "the utterance kept its own partial"
     # the decode restarted at the script's first partial when playback began
     assert decoder.log == ["what", "what time", "what", "what time", None, "what time is it", None]
+
+
+def test_the_fake_assembly_wires_a_live_decoder_only_when_asked():
+    """`build_fake_pipeline` is the shape `build_pipeline` has: no live decoder unless
+    one is asked for, so the default assembly is exactly what it always was."""
+    script = {0: VadEvent.SPEECH_START, 3: VadEvent.SPEECH_END}
+
+    plain = build_fake_pipeline(ScriptedVAD(script))
+    live = build_fake_pipeline(ScriptedVAD(script), partials=SCRIPT, tail=TAIL)
+
+    assert plain.streaming_transcriber is None
+    assert plain.run_turn(source(4)).partial_transcript == ""
+    assert live.run_turn(source(4)).partial_transcript == TAIL
 
 
 def test_the_decoder_gets_the_audio_before_the_first_word():

@@ -60,6 +60,21 @@ the engines themselves, each behind the thin seam in `interfaces.py`. Those seam
 what a Pipecat `FrameProcessor` would wrap when a real-time transport arrives, so the
 option stays open rather than being foreclosed.
 
+## Live transcript and barge-in
+
+The turn loop can show what it is hearing while you speak, and keep the words you
+say when you talk over an answer. It is off by default: pass
+`build_pipeline(live_transcript=True)`, which adds a second, streaming speech
+engine (sherpa-onnx, CPU) alongside the batch one that still produces the
+transcript a turn is answered from.
+
+Read `docs/LIVE-TRANSCRIPT.md` before building anything on it. Several of its
+limits look like bugs in the consumer rather than known behaviour of the engine —
+the live text arrives upper case and unpunctuated where the final text does not,
+it can rewrite an earlier word rather than only growing, and the accuracy figures
+in `docs/STREAMING-OPTIONS.md` are measured against a synthetic voice and are not
+a word error rate.
+
 ## Batch voice-note transcription
 
 `scripts/transcribe_queue.py` walks a texting vault (hai-texting `FORMAT.md`), finds
