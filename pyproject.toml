@@ -19,11 +19,18 @@ dev = ["pytest>=8", "ruff>=0.6"]
 # `uv sync --group live` opts in; `uv sync --all-extras`, which is what
 # .conductor-check runs, does not touch a non-default dependency-group.
 live = [
+  # The default assembly's own VAD and TTS. Undeclared until 2026-09-08, which meant
+  # `build_pipeline` -- what both `python -m hai_voice` modes call -- imported three
+  # packages no install line anywhere would have given you. Both pull torch; `torch`
+  # is named anyway because engines/silero.py imports it directly.
+  "silero-vad>=5.1",
+  "torch>=2.0",
+  "kokoro>=0.9",
   "faster-whisper>=1.0",
   "onnx-asr[cpu]>=0.6",
   "soundfile>=0.12",
-  # Streaming candidates from docs/STREAMING-OPTIONS.md options 1 and 2, here to
-  # be measured rather than adopted -- nothing in src/ imports either.
+  # The streaming engine chosen in docs/STREAMING-OPTIONS.md and its rejected
+  # alternative, kept so the comparison in scripts/live_asr_check.py stays runnable.
   "sherpa-onnx>=1.10",
   # sherpa-onnx's wheel needs this (it carries libonnxruntime.so) but its sdist
   # metadata does not declare it, so uv resolves without it and the import dies
