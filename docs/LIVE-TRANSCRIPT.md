@@ -106,6 +106,11 @@ next turn's own utterance. Nothing stitches the two together. So the system hear
 that you interrupted and what you began to say, and then treats the remainder as
 a fresh question.
 
+This is the same missing piece as the section at the end, not a second one:
+`run_turn` is called once per file and returns, so today there is no next turn to
+stitch onto. Both gaps close when a live capture session exists, and neither is
+worth building against the file entry point before then.
+
 ### An engine that emits text on silence would still be fed
 
 The decoder receives every frame that arrives under a playing answer, including
