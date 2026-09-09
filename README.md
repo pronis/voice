@@ -112,6 +112,24 @@ is not 16 kHz exits non-zero with one line on stderr. Converting a rate or a wid
 deliberately not this mode's job — a caller that resamples wrong would get plausible
 nonsense back rather than an error.
 
+## Stream partial transcripts
+
+`--transcribe`'s live sibling, for a caller that has no file to point at because the
+recording is still happening — a push-to-talk button that wants to show words on
+screen while the person is still talking, rather than wait for them to let go.
+
+```sh
+python -m hai_voice --stream
+```
+
+There is no input path: raw PCM16 mono 16 kHz arrives on stdin as it is captured,
+and EOF is what ends the utterance. Every event is one JSON object on its own line,
+flushed as it is produced — `{"ready": true}` once the streaming decoder is loaded
+and before any audio is read, `{"partial": "…"}` each time the hypothesis grows,
+and exactly one `{"final": "…"}` at EOF. The engine is the same sherpa-onnx decoder
+`--live`'s transcript strip already streams through, so it carries the same limits:
+read `docs/LIVE-TRANSCRIPT.md` before building a caller against it.
+
 ## Wake word
 
 Stubbed behind `WakeWord` (`src/hai_voice/wake.py`); `AlwaysAwake` is the default and

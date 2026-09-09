@@ -8,6 +8,8 @@ and a typo in it would only ever surface in front of a person with a microphone.
 
 from __future__ import annotations
 
+import io
+import json
 from array import array
 
 import pytest
@@ -15,7 +17,7 @@ import pytest
 from hai_voice.__main__ import main
 from hai_voice.assembly import build_fake_pipeline
 from hai_voice.audio import write_wav
-from hai_voice.engines.whisper import ScriptedTranscriber
+from hai_voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
 from hai_voice.interfaces import VadEvent
 
 from .conftest import RecordingSynthesizer, ScriptedVAD
@@ -201,3 +203,59 @@ def test_transcribe_and_live_are_not_the_same_run(tmp_path):
         main(["--live", "--transcribe", str(tmp_path / "in.wav")])
 
     assert exit_code.value.code == 2
+
+
+class FakeStdin:
+    """`sys.stdin` replacement: `read_stdin_blocks` only ever touches `.buffer`."""
+
+    def __init__(self, data: bytes) -> None:
+        self.buffer = io.BytesIO(data)
+
+
+@pytest.fixture
+def scripted_stream(monkeypatch):
+    """Install a scripted streaming engine, same shape as `scripted_stt` above but
+    for `--stream`'s decoder — the suite must never pull sherpa-onnx or its 130 MB
+    of weights."""
+    def install(*partials: str, tail: str | None = None) -> ScriptedStreamingTranscriber:
+        transcriber = ScriptedStreamingTranscriber(*partials, tail=tail)
+        monkeypatch.setattr("hai_voice.__main__.load_streaming_transcriber", lambda: transcriber)
+        return transcriber
+
+    return install
+
+
+def test_stream_refuses_files_and_live_rather_than_guessing(tmp_path):
+    """--stream reads a pipe, not a file; combined with --live or a WAV path it is
+    an ambiguous invocation, not a request to fall back to one of them."""
+    wav = str(tmp_path / "in.wav")
+    for argv in (["--stream", wav], ["--stream", wav, "out.wav"], ["--live", "--stream"],
+                 ["--transcribe", wav, "--stream"]):
+        with pytest.raises(SystemExit) as exit_code:
+            main(argv)
+        assert exit_code.value.code == 2
+
+
+def test_stream_prints_ready_then_partials_then_one_final(scripted_stream, monkeypatch, capsys):
+    scripted_stream("what", "what time", tail="what time is it")
+    pcm = (array("h", [0] * 1024).tobytes()) * 2  # two blocks of silence
+    monkeypatch.setattr("hai_voice.__main__.sys.stdin", FakeStdin(pcm))
+
+    assert main(["--stream"]) == 0
+
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert lines[0] == {"ready": True}
+    assert lines[-1] == {"final": "what time is it"}
+    assert [line["partial"] for line in lines[1:-1]] == ["what", "what time"]
+
+
+def test_stream_reports_a_missing_engine_on_stderr_and_exits_nonzero(monkeypatch, capsys):
+    """The contract's own words: a missing engine exits non-zero with the existing
+    ImportError message, not a traceback."""
+    def missing():
+        raise ImportError("sherpa_onnx is not installed. some install hint")
+
+    monkeypatch.setattr("hai_voice.__main__.load_streaming_transcriber", missing)
+
+    assert main(["--stream"]) == 1
+    assert "sherpa_onnx is not installed" in capsys.readouterr().err
