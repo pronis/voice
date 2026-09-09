@@ -39,6 +39,9 @@ live = [
   "sherpa-onnx-core",
   "vosk>=0.3.45",
 ]
+stt = [
+    "faster-whisper>=1.0",
+]
 
 [tool.ruff]
 line-length = 100

@@ -796,6 +796,9 @@ live = [
     { name = "torch" },
     { name = "vosk" },
 ]
+stt = [
+    { name = "faster-whisper" },
+]
 
 [package.metadata]
 
@@ -815,6 +818,7 @@ live = [
     { name = "torch", specifier = ">=2.0" },
     { name = "vosk", specifier = ">=0.3.45" },
 ]
+stt = [{ name = "faster-whisper", specifier = ">=1.0" }]
 
 [[package]]
 name = "hf-xet"

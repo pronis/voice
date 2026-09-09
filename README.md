@@ -40,6 +40,19 @@ uv run python -m hai_voice question.wav answer.wav --gateway http://127.0.0.1:80
 `live` is a non-default dependency group, so a plain `uv sync` — and the gate —
 install none of it.
 
+`stt` is the smaller half: faster-whisper alone, about 200 MB rather than two
+gigabytes, for a caller that wants `--transcribe` and nothing else. That is what
+hai-surface's dock microphone spawns, so a box that only listens does not have to
+carry a synthesizer. Both groups go into the same environment:
+
+```sh
+UV_PROJECT_ENVIRONMENT=.venv-live uv sync --group live --group stt
+```
+
+`.venv-live` rather than `.venv`, because `uv sync` prunes whatever the groups it
+was given do not name — a gate run against the default environment would quietly
+uninstall the engines from under a working microphone.
+
 Input is 16-bit mono 16 kHz WAV. The engines are **not** runtime dependencies: every
 heavy import lives inside an `engines/*.load()`, so the package, its tests and the
 gate run on a machine that has none of them installed. CPU-only throughout — nothing
