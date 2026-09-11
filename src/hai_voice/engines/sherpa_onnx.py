@@ -1,19 +1,28 @@
-"""sherpa-onnx's streaming Zipformer transducer behind the `StreamingTranscriber` seam.
+"""sherpa-onnx's streaming transducer behind the `StreamingTranscriber` seam.
 
 A genuinely incremental online transducer: audio goes in frame by frame and the
 hypothesis is queryable at any point, rather than a batch decoder re-run over a
 growing buffer. Apache-2.0, ONNX Runtime, CPU only — no GPU contention with a
-local LLM. Measured on this machine 2026-09-08 (`docs/STREAMING-OPTIONS.md`):
-first partial 54 ms, RTFx 15.5.
+local LLM.
 
-It is the *live* decoder, not a replacement for either batch engine. On the same
-three check sentences where Parakeet and Whisper both score 1.00 it scores
-0.67–0.91, and it is English-only. Voice notes stay with `parakeet.py`; the
-final transcript of a turn stays with `whisper.py`.
+The model is Nemotron Speech Streaming 0.6B (int8, 560 ms chunk), and the reason
+it is a 0.6B model is the whole point of this file: a partial the owner cannot
+trust is a partial he reads twice. Measured here 2026-09-11 against the three
+`scripts/live_asr_check.py` sentences, where the batch engines score 1.00:
 
-The 70M checkpoint, not the 20M one of the same architecture: measured the same
-day, the 20M model returns an empty string for one of the three sentences. Half
-the speed at 16x real time is a cost worth paying for a model that hears.
+    streaming Zipformer 70M   0.67 / 0.75 / 0.91   first partial ~50 ms
+    Nemotron 0.6B 560 ms      1.00 / 1.00 / 1.00   first partial ~260 ms
+
+So the live text now says what the final transcript will say, at a quarter of a
+second rather than a twentieth. It is still the *live* decoder and not a
+replacement for either batch engine: it is English-only, voice notes stay with
+`parakeet.py`, and the final transcript of a turn stays with `whisper.py`,
+which is also what corrects a partial that ended mid-word.
+
+The 560 ms chunk, not the 160 ms one of the same model: measured the same day
+the 160 ms variant scores the same 1.00 but decodes at 1.6x real time instead of
+4.5x and takes 618 ms to its first partial rather than 260 — more encoder passes
+for the same words, which is slower on both axes at once.
 
 Endpointing is deliberately left off. sherpa-onnx can find utterance boundaries
 itself (`enable_endpoint_detection`, `is_endpoint`, `recognizer.reset`), but
@@ -29,19 +38,41 @@ with it.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 
 from ..audio import SAMPLE_RATE, to_float
 
-# The 70M streaming Zipformer, int8 ONNX (~130 MB of graphs). Same identifiers as
-# scripts/fetch_models.py and scripts/live_asr_check.py, which is what already
-# downloaded these weights.
-REPO = "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26"
-CHECKPOINT = "epoch-99-avg-1-chunk-16-left-128.int8.onnx"
+# The two models this wraps, by the same identifiers as scripts/fetch_models.py
+# and scripts/live_asr_check.py, which is what downloaded the weights. The second
+# element is a filename template because the repos disagree about naming:
+# Nemotron ships `encoder.int8.onnx`, the Zipformer `encoder-epoch-99-…`.
+MODELS = {
+    "nemotron-0.6b": (
+        "csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25",
+        "{part}.int8.onnx",
+    ),
+    "zipformer-70m": (
+        "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "{part}-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+    ),
+}
+#: Accuracy by default, and the escape hatch for the box that cannot afford it:
+#: the 0.6B model is ~700 MB of graphs, 957 MB resident and 2.8s from process
+#: start to its first decode, measured here 2026-09-11. The Zipformer is a
+#: fraction of all three and hears a fraction of the words. Set
+#: `HAI_VOICE_STREAM_MODEL=zipformer-70m` on a machine where a gigabyte during a
+#: recording is what pushes the local model out of memory.
+DEFAULT_MODEL = "nemotron-0.6b"
 
 # sherpa-onnx's own documented recipe for the end of a stream: the encoder needs
 # right context the last real frame does not have, so the tail is only decoded
 # once padding has pushed it through. This is why `finish()` exists at all.
+# Still 0.4s under the 0.6B model with its 560 ms chunk, measured 2026-09-11 on
+# an utterance clipped at its last loud frame: 0.0 loses the closing words
+# ("…on the way home"), 0.2 already recovers them ("…home from work"), and 0.4
+# is that with room. A chunk-length argument for raising it is wrong — the
+# padding only has to push the last frame through, not fill a chunk.
 TAIL_PADDING_SECONDS = 0.4
 
 INSTALL_HINT = (
@@ -105,12 +136,21 @@ def load(
     rate: int = SAMPLE_RATE,
     num_threads: int = 2,
     local_files_only: bool = False,
+    model: str | None = None,
 ) -> SherpaStreamingTranscriber:
-    """First call downloads the four int8 graphs to the HuggingFace cache (~130 MB).
+    """First call downloads the four int8 graphs to the HuggingFace cache (~700 MB).
 
     `local_files_only` is for a check that must report a missing model as an
-    absence rather than stall on a download.
+    absence rather than stall on a download. `model` names a key of `MODELS`,
+    defaulting to `HAI_VOICE_STREAM_MODEL` and then to `DEFAULT_MODEL`.
     """
+    # Before the import, so a misspelled name is answered with the list of real
+    # ones rather than with whatever the environment happens to be missing.
+    name = model or os.environ.get("HAI_VOICE_STREAM_MODEL") or DEFAULT_MODEL
+    if name not in MODELS:
+        raise ValueError(f"unknown streaming model {name!r} — one of {sorted(MODELS)}")
+    repo, names = MODELS[name]
+
     try:
         import sherpa_onnx
         from huggingface_hub import hf_hub_download
@@ -118,13 +158,13 @@ def load(
         raise ImportError(f"{error}. {INSTALL_HINT}") from error
 
     def weight(name: str) -> str:
-        return hf_hub_download(REPO, name, local_files_only=local_files_only)
+        return hf_hub_download(repo, name, local_files_only=local_files_only)
 
     recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
         tokens=weight("tokens.txt"),
-        encoder=weight(f"encoder-{CHECKPOINT}"),
-        decoder=weight(f"decoder-{CHECKPOINT}"),
-        joiner=weight(f"joiner-{CHECKPOINT}"),
+        encoder=weight(names.format(part="encoder")),
+        decoder=weight(names.format(part="decoder")),
+        joiner=weight(names.format(part="joiner")),
         num_threads=num_threads,
         sample_rate=rate,
         provider="cpu",

@@ -156,8 +156,8 @@ option stays open rather than being foreclosed.
 The turn loop can show what it is hearing while you speak, and keep the words you
 say when you talk over an answer. It is off by default: pass
 `build_pipeline(live_transcript=True)`, which adds a second, streaming speech
-engine (sherpa-onnx, CPU) alongside the batch one that still produces the
-transcript a turn is answered from. `--live` turns it on for you.
+engine (Nemotron Speech Streaming 0.6B over sherpa-onnx, CPU) alongside the
+batch one that still produces the transcript a turn is answered from. `--live` turns it on for you.
 
 A partial is only worth something while it is still being spoken, and `run_turn`
 does not return until the turn is over — so anything that wants to show or publish

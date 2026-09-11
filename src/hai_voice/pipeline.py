@@ -124,11 +124,13 @@ class VoicePipeline:
         """How many pre-speech frames the live decoder is handed when capture starts.
 
         A streaming transducer needs audio before the first word or it decodes that
-        word badly: measured on this box, sherpa-onnx's 70M Zipformer degrades
-        "THE WIG BROWN FOX JUMP SOBER THE LAZY DOG" to "BROWN FOX STUMP SOBER THE
-        LAZY NOG" without it. `scripts/live_asr_check.py` gives the engines that
-        lead-in, so without this the running pipeline would be worse than the
-        numbers that chose the engine.
+        word badly, and the bigger model did not fix it: measured 2026-09-11, the
+        0.6B decoder hears "Remind me to buy bread" as "Mind me to buy bread" when
+        the audio starts on the first phoneme, and the 70M Zipformer it replaced
+        degraded "THE WIG BROWN FOX…" to "BROWN FOX STUMP…" the same way.
+        `scripts/live_asr_check.py` gives the engines that lead-in, so without
+        this the running pipeline would be worse than the numbers that chose
+        the engine.
 
         The lead-in goes to the live decoder only, never into `speech` — the batch
         transcriber is handed exactly the samples it always was.

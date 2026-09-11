@@ -47,13 +47,18 @@ WHISPER = "distil-small.en"
 # Two sizes of the same streaming architecture -- see scripts/fetch_models.py for
 # why both, and the run output for the answer.
 SHERPA = {
-    "sherpa-20M": (
-        "csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
-        "epoch-99-avg-1.int8.onnx",
-    ),
+    # What hai-voice ships behind `StreamingTranscriber` since 2026-09-11, and
+    # the model it replaced, kept so the run says what the swap bought. The 20M
+    # Zipformer is gone: it returned an empty string for two of these three
+    # sentences, which docs/STREAMING-OPTIONS.md records and nothing needs to
+    # re-download 40 MB to be told again.
     "sherpa-70M": (
         "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
-        "epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+        "{part}-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+    ),
+    "nemotron-0.6b": (
+        "csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25",
+        "{part}.int8.onnx",
     ),
 }
 VOSK = "vosk-model-small-en-us-0.15"
@@ -179,7 +184,7 @@ def stream_frames(samples):
         yield samples[start : start + step]
 
 
-def sherpa_engine(repo: str, stem: str):
+def sherpa_engine(repo: str, names: str):
     import sherpa_onnx
     from huggingface_hub import hf_hub_download
 
@@ -192,9 +197,9 @@ def sherpa_engine(repo: str, stem: str):
 
     recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
         tokens=local("tokens.txt"),
-        encoder=local(f"encoder-{stem}"),
-        decoder=local(f"decoder-{stem}"),
-        joiner=local(f"joiner-{stem}"),
+        encoder=local(names.format(part="encoder")),
+        decoder=local(names.format(part="decoder")),
+        joiner=local(names.format(part="joiner")),
         num_threads=2,
         provider="cpu",
     )
@@ -318,8 +323,8 @@ def main() -> int:
             "parakeet": run("parakeet", parakeet_engine, tmp),
             "whisper": run("whisper", whisper_engine, tmp),
         }
-        for label, (repo, stem) in SHERPA.items():
-            build = functools.partial(sherpa_engine, repo, stem)
+        for label, (repo, names) in SHERPA.items():
+            build = functools.partial(sherpa_engine, repo, names)
             results[label] = run(label, build, tmp, graded=False)
         results["vosk"] = run("vosk", vosk_engine, tmp, graded=False)
 

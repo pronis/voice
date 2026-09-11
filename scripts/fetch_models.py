@@ -44,20 +44,26 @@ WHISPER = "distil-small.en"
 # the three check sentences while the 70M one transcribes all three. One number
 # for "streaming Zipformer" would have hidden that.
 SHERPA = {
-    "sherpa-20M": (
-        "csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
-        "epoch-99-avg-1.int8.onnx",
-    ),
+    # What hai-voice ships behind `StreamingTranscriber` since 2026-09-11, and
+    # the model it replaced, kept so the run says what the swap bought. The 20M
+    # Zipformer is gone: it returned an empty string for two of these three
+    # sentences, which docs/STREAMING-OPTIONS.md records and nothing needs to
+    # re-download 40 MB to be told again.
     "sherpa-70M": (
         "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
-        "epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+        "{part}-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+    ),
+    "nemotron-0.6b": (
+        "csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25",
+        "{part}.int8.onnx",
     ),
 }
 VOSK = "vosk-model-small-en-us-0.15"
 
 
-def sherpa_patterns(stem: str) -> list[str]:
-    return ["tokens.txt"] + [f"{part}-{stem}" for part in ("encoder", "decoder", "joiner")]
+def sherpa_patterns(names: str) -> list[str]:
+    """The four files one recogniser needs, from that repo's own naming template."""
+    return ["tokens.txt"] + [names.format(part=p) for p in ("encoder", "decoder", "joiner")]
 
 
 def cache_root() -> pathlib.Path:
@@ -102,10 +108,10 @@ def fetch_whisper() -> str:
     return WHISPER
 
 
-def fetch_sherpa(repo: str, stem: str) -> str:
+def fetch_sherpa(repo: str, names: str) -> str:
     from huggingface_hub import snapshot_download
 
-    return snapshot_download(repo, allow_patterns=sherpa_patterns(stem))
+    return snapshot_download(repo, allow_patterns=sherpa_patterns(names))
 
 
 def fetch_vosk() -> str:
@@ -123,8 +129,8 @@ def main() -> int:
     print(f"vosk cache: {vosk_cache_root()}")
     jobs = [("parakeet", fetch_parakeet), ("whisper", fetch_whisper)]
     jobs += [
-        (label, lambda repo=repo, stem=stem: fetch_sherpa(repo, stem))
-        for label, (repo, stem) in SHERPA.items()
+        (label, lambda repo=repo, names=names: fetch_sherpa(repo, names))
+        for label, (repo, names) in SHERPA.items()
     ]
     jobs.append(("vosk", fetch_vosk))
     for label, fetch in jobs:

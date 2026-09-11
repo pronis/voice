@@ -235,8 +235,24 @@ def test_the_sherpa_adapter_is_a_streaming_transcriber():
 def test_the_sherpa_module_imports_with_the_engine_absent():
     """The gate's venv has no sherpa-onnx: a module-level import would hide the suite."""
     assert "sherpa_onnx" not in sys.modules
-    assert importlib.reload(sherpa).REPO
+    assert importlib.reload(sherpa).MODELS
     assert "sherpa_onnx" not in sys.modules
+
+
+def test_every_model_names_its_three_graphs():
+    """A template that forgot `{part}` would download the encoder three times."""
+    for repo, names in sherpa.MODELS.values():
+        assert "/" in repo
+        built = {names.format(part=part) for part in ("encoder", "decoder", "joiner")}
+        assert len(built) == 3, names
+
+
+def test_an_unknown_model_is_refused_by_name(monkeypatch):
+    """Before the engine is imported, so a typo is a sentence and not an ImportError."""
+    monkeypatch.setenv("HAI_VOICE_STREAM_MODEL", "whisper-tiny")
+    with pytest.raises(ValueError, match=r"whisper-tiny"):
+        sherpa.load()
+    assert sherpa.DEFAULT_MODEL in sherpa.MODELS
 
 
 def test_load_names_the_dependency_group_when_the_engine_is_missing(monkeypatch):

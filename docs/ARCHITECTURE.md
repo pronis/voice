@@ -62,7 +62,7 @@ run against real hardware yet.
 | `src/hai_voice/transcribe_queue.py` | batch voice-note transcription over a texting vault |
 | `src/hai_voice/engines/whisper.py` | faster-whisper behind `Transcriber`, CPU int8 by default |
 | `src/hai_voice/engines/parakeet.py` | Parakeet TDT 0.6B v3 behind `FileTranscriber`, ONNX INT8 on CPU |
-| `src/hai_voice/engines/sherpa_onnx.py` | streaming Zipformer transducer behind `StreamingTranscriber` |
+| `src/hai_voice/engines/sherpa_onnx.py` | Nemotron Speech Streaming 0.6B behind `StreamingTranscriber`, over sherpa-onnx |
 | `src/hai_voice/engines/silero.py` | Silero VAD behind `VAD` |
 | `src/hai_voice/engines/kokoro.py` | Kokoro behind `Synthesizer` |
 | `scripts/fetch_models.py` | pulls the weights; nothing downloads at import time |

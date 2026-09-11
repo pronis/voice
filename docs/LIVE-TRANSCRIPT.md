@@ -30,9 +30,16 @@ over it go to the same decoder, so when the voice activity detector says you
 have interrupted, `turn.interruption` holds what you actually said instead of an
 `interrupted = True` flag and nothing else.
 
-The engine behind it is sherpa-onnx's 70M streaming Zipformer, on CPU. It was
-chosen by measurement — see `STREAMING-OPTIONS.md` — mainly for producing its
-first partial in about 54 milliseconds where the alternative took 282.
+The engine behind it is Nemotron Speech Streaming 0.6B, int8, on CPU, through
+sherpa-onnx. It replaced the 70M streaming Zipformer on 2026-09-11 for one
+reason: the Zipformer's live text was visibly worse than the final transcript
+that overwrote it, which is what a person reading the line actually notices. On
+the three check sentences the Zipformer scores 0.67 / 0.75 / 0.91 and the 0.6B
+model scores 1.00 / 1.00 / 1.00 — the same as the batch engines. The cost is
+paid where nobody is watching a clock: first partial about 260 ms instead of
+50, 957 MB resident instead of a fraction of that, and 2.8 seconds from process
+start to the first decode. `HAI_VOICE_STREAM_MODEL=zipformer-70m` puts the old
+model back on a machine that cannot spare the memory.
 
 ## `finish()` is not decoration
 
@@ -49,30 +56,27 @@ why the seam has three methods and not two.
 
 ### The measured accuracy is a floor, not a word error rate
 
-The check harness speaks through `espeak-ng`, a synthetic voice. On those
-sentences the two batch engines score a perfect 1.00 and the streaming engine
-scores 0.67 to 0.91. It is tempting to read that as a quality ranking. It is not
-one: synthetic speech is unusually hard for a small streaming transducer and
-unusually easy for a large batch model, so the gap is inflated by the test
-material.
-
-What those numbers legitimately support is the latency comparison, which is what
-the engine was chosen on. Establishing real accuracy needs recorded human speech,
-and that is the one input a script on this machine cannot generate. Until someone
-records it, treat the overlap column as "the engine is working", not as "the
-engine is 0.67 good".
+The check harness speaks through `espeak-ng`, a synthetic voice, and three
+sentences are three sentences. The streaming engine now scores the same 1.00 as
+the two batch engines there, which says it is working rather than that it is
+perfect: synthetic speech is unusually hard for a small streaming transducer and
+unusually easy for a large model, so the harness both flattered the 0.6B model
+and punished the 70M one. Establishing real accuracy needs recorded human
+speech, and that is the one input a script on this machine cannot generate.
+Until someone records it, treat the overlap column as "the engine is working".
 
 ### The live text looks different from the final text
 
-sherpa-onnx returns upper case with no punctuation:
+This used to be the loudest limit here: the 70M Zipformer returned upper case
+with no punctuation (`THE WIG BROWN FOX JUMP SOBER THE LAZY DOG`) where the
+batch transcriber returns ordinary cased prose, so the line flipped style the
+moment the final text arrived. The 0.6B model returns cased, punctuated text of
+its own, and measured 2026-09-11 its output on all three check sentences is
+identical to the batch engines' — the swap is invisible.
 
-    THE WIG BROWN FOX JUMP SOBER THE LAZY DOG
-
-The batch transcriber returns ordinary cased, punctuated prose. So anything that
-shows the live partial and then replaces it with the final transcript will show a
-visible flip in style, and the seam says nothing about this — it promises a
-string and no particular form. A consumer that cares should case the partial
-itself rather than expecting the engines to agree.
+The seam still promises a string and no particular form, so this is a property
+of today's engine, not a guarantee. A consumer that cares should still replace
+the text it is showing rather than assume the two agree.
 
 ### The text may rewrite itself, not only grow
 
@@ -86,9 +90,9 @@ So a consumer replaces the text it is displaying rather than appending to it. An
 implementation whose engine can return something shorter suppresses that itself;
 the caller is never shown a retreat.
 
-Worth knowing about the current engine specifically: instrumented across the
-check sentences, sherpa's raw output never once came back shorter or non-prefix
-under its default greedy decoding. The suppression is insurance against the
+Worth knowing about the engine this was instrumented against (the 70M
+Zipformer): across the check sentences its raw output never once came back
+shorter or non-prefix under sherpa-onnx's default greedy decoding. The suppression is insurance against the
 beam-search decoder and against an API that makes no promise — it has been
 exercised against a fake, not against this model.
 
