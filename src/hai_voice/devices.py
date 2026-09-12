@@ -21,6 +21,7 @@ README.md carries it.
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 from array import array
 from collections.abc import Iterator, Sequence
@@ -178,6 +179,21 @@ class PipeWireSpeaker:
         the person who interrupted it, which is the whole thing being avoided.
         """
         self.close()
+
+    def drain(self) -> None:
+        """Let what is already buffered finish playing — the opposite of `stop`.
+
+        `play` returns as soon as the samples are in the pipe, so a caller that
+        has handed over the last chunk of a reply and exits cuts off however much
+        of it the server had not played yet. This waits that out instead.
+        """
+        if self._process is None:
+            return
+        process, self._process, self._rate = self._process, None, None
+        if process.stdin is not None:
+            with contextlib.suppress(BrokenPipeError):
+                process.stdin.close()
+        process.wait()
 
     def _open(self, rate: int) -> None:
         self.close()

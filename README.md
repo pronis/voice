@@ -130,6 +130,28 @@ and exactly one `{"final": "…"}` at EOF. The engine is the same sherpa-onnx de
 `--live`'s transcript strip already streams through, so it carries the same limits:
 read `docs/LIVE-TRANSCRIPT.md` before building a caller against it.
 
+## Speak a reply
+
+The fourth mode is the reply half of `--transcribe`: text in, the box's own voice out
+through its speaker. It exists for the same caller — the hai-surface gateway, which has
+a finished reply and no way to say it, because a browser page cannot reach the box's
+audio output and the synthesizer lives in this venv.
+
+```sh
+python -m hai_voice --speak
+```
+
+There is no input path here either. One JSON object per line arrives on stdin:
+`{"text": "…"}` says something, `{"stop": true}` cuts off whatever is being said right
+now. Back on stdout, one object per line: `{"ready": true}` once Kokoro is loaded and
+before anything is read, then `{"spoke": "…"}` for a reply that was heard to the end
+and `{"stopped": "…"}` for one that was interrupted.
+
+The process is long-lived on purpose. Loading the synthesizer takes seconds, and a
+caller that spawned one per reply would pay that every turn, so a barge-in is a message
+rather than a kill — and `SIGTERM` still stops the audio rather than orphaning a player
+that keeps talking after the process is gone.
+
 ## Wake word
 
 Stubbed behind `WakeWord` (`src/hai_voice/wake.py`); `AlwaysAwake` is the default and

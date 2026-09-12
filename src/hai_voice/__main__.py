@@ -13,6 +13,14 @@ nothing else, for a caller that has audio and wants words back. It loads the
 speech engine alone, so no gateway has to be answering and no TTS has to be
 installed for a recording to become text.
 
+`python -m hai_voice --speak` is the fifth mode, and the reply half of
+`--transcribe`: one JSON object per line on stdin, `{"text": "..."}` to say
+something and `{"stop": true}` to cut off whatever is being said right now, with
+`{"ready": true}` and one `{"spoke": "..."}` or `{"stopped": "..."}` per line
+coming back. Long-lived on purpose — the synthesizer is loaded once and every
+later reply is spoken without paying for it again — which is also why stopping is
+a message rather than killing the process.
+
 `python -m hai_voice --stream` is the fourth mode: `--transcribe`'s live sibling,
 for a caller that wants the words *while they are still being spoken* rather than
 after the file ends. PCM16 arrives on stdin instead of a WAV path — there is no
@@ -26,13 +34,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import queue
+import signal
 import sys
+import threading
 import wave
 from array import array
 
 from .assembly import build_pipeline
 from .audio import SAMPLE_RATE, frames, read_wav, write_wav
 from .devices import DEFAULT_LATENCY_MS, Microphone, PipeWireSpeaker
+from .engines.kokoro import DEFAULT_VOICE
+from .engines.kokoro import load as load_synthesizer
 from .engines.sherpa_onnx import load as load_streaming_transcriber
 from .engines.whisper import load as load_transcriber
 from .gateway import DEFAULT_BASE_URL
@@ -67,6 +80,15 @@ def main(argv: list[str] | None = None) -> int:
             "(ready/partial/final) as the transcript grows; no gateway, no reply"
         ),
     )
+    parser.add_argument(
+        "--speak",
+        action="store_true",
+        help=(
+            "read {\"text\": ...} / {\"stop\": true} JSON lines off stdin and say them "
+            "through the speaker; no gateway, no microphone"
+        ),
+    )
+    parser.add_argument("--voice", default=DEFAULT_VOICE, help="--speak/--live: the TTS voice")
     parser.add_argument("--turns", type=int, default=None, help="--live: stop after N turns")
     parser.add_argument(
         "--latency-ms",
@@ -85,6 +107,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.live or args.input or args.output:
             parser.error("--transcribe reads one file; it takes no other file and not --live")
         return run_transcribe(args)
+
+    if args.speak:
+        if args.live or args.input or args.output:
+            parser.error("--speak reads text off stdin; it takes no file and not --live")
+        return run_speak(args)
 
     if args.live:
         if args.input or args.output:
@@ -189,6 +216,119 @@ def run_stream() -> int:
 
     for event in stream_lines(transcriber, read_stdin_blocks()):
         print(json.dumps(event), flush=True)
+    return 0
+
+
+def speak_lines(synthesizer, speaker, lines, stopped=None):
+    """The `--speak` protocol, decoupled from stdin/stdout and from the real speaker.
+
+    `lines` yields the decoded JSON objects; `stopped()` answers whether the reply
+    being spoken right now has been cut off, which is a different thread's news in
+    the real thing and a scripted answer in a test. Checked between chunks because
+    that is the only place it can be: the synthesizer yields a phrase at a time and
+    `Speaker.stop` is what drops what is already buffered.
+    """
+    yield {"ready": True}
+    stopped = stopped or (lambda: False)
+    for message in lines:
+        if message.get("stop"):
+            # The stop itself is not answered: the line it interrupted reports it,
+            # and a stop arriving with nothing being said is not an error.
+            continue
+        text = str(message.get("text") or "").strip()
+        if not text:
+            continue
+        cut = False
+        for chunk in synthesizer.stream(text):
+            if stopped():
+                cut = True
+                break
+            speaker.play(chunk.samples, chunk.rate)
+            # Checked again after the write, not only before it: a stop landing
+            # while this chunk was being handed over has already killed the
+            # player, and `play` opens a new one for whatever it is given —
+            # so without this the barge-in is followed by one more phrase.
+            if stopped():
+                cut = True
+                speaker.stop()
+                break
+        if cut:
+            yield {"stopped": text}
+            continue
+        # Nothing is spoken until this returns: `play` only fills the server's
+        # buffer, so without the drain the tail of every reply would be cut by
+        # whatever came next.
+        speaker.drain()
+        yield {"spoke": text}
+
+
+def read_stdin_messages():
+    """One decoded JSON object per line of stdin; a line that is not JSON is dropped."""
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except ValueError:
+            print(f"not JSON, dropped: {line[:80]}", file=sys.stderr)
+            continue
+        if isinstance(message, dict):
+            yield message
+
+
+def run_speak(args: argparse.Namespace) -> int:
+    """`--speak`: JSON lines in over stdin, the reply out through the speaker.
+
+    A stop has to be read while a reply is being spoken, so stdin is read on its
+    own thread and the main thread does the speaking. The speaker is killed from
+    that reader thread, which is what makes a barge-in instant rather than
+    something that waits for the current phrase to finish.
+    """
+    try:
+        synthesizer = load_synthesizer(voice=args.voice)
+    except ImportError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+    incoming: queue.Queue = queue.Queue()
+    cut = threading.Event()
+
+    with PipeWireSpeaker(latency_ms=args.latency_ms) as speaker:
+        def reader() -> None:
+            for message in read_stdin_messages():
+                if message.get("stop"):
+                    cut.set()
+                    speaker.stop()
+                    continue
+                incoming.put(message)
+            incoming.put(None)
+
+        def hang_up(*_: object) -> None:
+            # The speaker is a child process of its own: without this it keeps
+            # playing the buffered reply after this process is gone.
+            cut.set()
+            speaker.stop()
+            raise SystemExit(0)
+
+        signal.signal(signal.SIGTERM, hang_up)
+        signal.signal(signal.SIGINT, hang_up)
+        threading.Thread(target=reader, daemon=True).start()
+
+        def queued():
+            while True:
+                message = incoming.get()
+                if message is None:
+                    return
+                # A reply that arrives after a stop is a new one, not the cut one.
+                cut.clear()
+                yield message
+
+        try:
+            for event in speak_lines(synthesizer, speaker, queued(), cut.is_set):
+                print(json.dumps(event), flush=True)
+        except SystemExit:
+            return 0
     return 0
 
 
