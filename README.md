@@ -33,14 +33,14 @@ code path a microphone drives.
 ## Run one turn
 
 ```sh
-uv sync --group live        # ~2 GB of wheels; weights follow on first use
+uv sync --group live        # ~6 GB of wheels; weights follow on first use
 uv run python -m hai_voice question.wav answer.wav --gateway http://127.0.0.1:8000
 ```
 
 `live` is a non-default dependency group, so a plain `uv sync` — and the gate —
 install none of it.
 
-`stt` is the smaller half: faster-whisper alone, about 200 MB rather than two
+`stt` is the smaller half: faster-whisper alone, about 420 MB rather than six
 gigabytes, for a caller that wants `--transcribe` and nothing else. That is what
 hai-surface's dock microphone spawns, so a box that only listens does not have to
 carry a synthesizer. Both groups go into the same environment:
@@ -59,8 +59,14 @@ gate run on a machine that has none of them installed. CPU-only throughout — n
 here asks for a GPU.
 
 Weights, all user-local, downloaded on first use: Silero VAD ships in its wheel
-(~2 MB), faster-whisper `distil-small.en` ~500 MB to the HuggingFace cache, Kokoro-82M
-~330 MB.
+(~2 MB), faster-whisper `distil-small.en` 321 MB to the HuggingFace cache, Kokoro-82M
+313 MB. `scripts/fetch_models.py` fetches ahead of first use instead, 1.7 GB in one
+run: Parakeet 640 MB, `distil-small.en` 321 MB, and the three streaming candidates it
+measures but does not ship — sherpa-onnx Nemotron 632 MB, sherpa-onnx Zipformer 70 MB,
+Vosk 68 MB into `~/.cache/vosk`.
+
+Every size on this page is `du -sh` on a real install, measured 2026-09-16: 31 MB for
+a plain `uv sync`, 420 MB with `stt`, 6.0 GB with `live`, 6.1 GB with both.
 
 ## Run a live session
 
@@ -205,7 +211,7 @@ already has one is never sent to the model again, so the job survives being kill
 mid-run — which is what lets it be idle-triggered.
 
 ```sh
-uv pip install "onnx-asr[cpu,hub]" soundfile   # ~670 MB of weights on first use
+uv pip install "onnx-asr[cpu,hub]" soundfile   # 640 MB of weights on first use
 python scripts/transcribe_queue.py --vault ~/texting-vault --dry-run
 ```
 
