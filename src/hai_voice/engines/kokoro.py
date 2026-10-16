@@ -50,6 +50,16 @@ class ToneSynthesizer:
 
 def load(lang_code: str = "a", voice: str = DEFAULT_VOICE, device: str = "cpu"):
     """First call downloads the Kokoro-82M weights (~330 MB) to the HuggingFace cache."""
+    if device == "cpu":
+        # spaCy's thinc calls torch.cuda.device_count() and is_available() at import,
+        # and each opens the NVIDIA device, waking a suspended card for a CPU voice.
+        # transformers asks is_current_stream_capturing() on every phrase, which runs
+        # cuInit. CUDA_VISIBLE_DEVICES="" does not stop the open (strace, 2026-10-16).
+        import torch
+
+        torch.cuda.is_available = lambda: False
+        torch.cuda.device_count = lambda: 0
+        torch.cuda.is_current_stream_capturing = lambda: False
     from kokoro import KPipeline
 
     return KokoroSynthesizer(KPipeline(lang_code=lang_code, device=device), voice=voice)

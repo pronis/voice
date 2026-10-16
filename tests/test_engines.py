@@ -125,6 +125,35 @@ def test_kokoro_adapter_says_nothing_for_empty_text():
     assert pipeline.calls == []
 
 
+def test_kokoro_on_the_cpu_never_asks_the_gpu(monkeypatch):
+    """spaCy's thinc probes `torch.cuda` when Kokoro imports it, and each probe opens the
+    NVIDIA device, waking a suspended card for a voice that runs on the CPU (2026-10-16).
+    transformers asks whether a CUDA graph is capturing on every phrase, which starts the
+    driver too. The probes must already answer "no GPU" when kokoro is imported."""
+    seen = {}
+
+    def probe():
+        seen["probed"] = True
+        return True
+
+    cuda = SimpleNamespace(
+        is_available=probe, device_count=lambda: 1, is_current_stream_capturing=probe
+    )
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=cuda))
+
+    class Pipeline:
+        def __init__(self, lang_code, device):
+            seen["at_import"] = (
+                cuda.is_available(), cuda.device_count(), cuda.is_current_stream_capturing(), device
+            )
+
+    monkeypatch.setitem(sys.modules, "kokoro", SimpleNamespace(KPipeline=Pipeline))
+    from hai_voice.engines import kokoro
+
+    kokoro.load()
+    assert seen == {"at_import": (False, 0, False, "cpu")}
+
+
 def test_tone_synthesizer_yields_one_chunk_per_word():
     chunks = list(ToneSynthesizer(samples_per_word=8).stream("one two three"))
     assert [len(chunk) for chunk in chunks] == [8, 8, 8]
