@@ -2,11 +2,8 @@
 
 HAI OS voice, two capabilities over one set of engine seams:
 
-1. **The live turn** — VAD → STT → core → streaming TTS with barge-in, file-transport
-   testable (no audio hardware needed for tests). Blueprint slot 10; the core is just
-   the chat-completions URL it talks to.
-2. **Batch voice-note transcription** — an idle-time background job that fills in the
-   transcripts of a texting vault's voice notes.
+1. **The live turn** — VAD → STT → core → streaming TTS with barge-in, file-transport testable (no audio hardware needed for tests). Blueprint slot 10; the core is just the chat-completions URL it talks to.
+2. **Batch voice-note transcription** — an idle-time background job that fills in the transcripts of a texting vault's voice notes.
 
 Both are CPU-first.
 
@@ -20,15 +17,9 @@ WAV in ──▶ wake word ──▶ Silero VAD ──▶ faster-whisper ──�
                               └──────── speech here cancels synthesis ────────────────┘
 ```
 
-`VoicePipeline.run_turn(frames)` (`src/hai_voice/pipeline.py`) is the loop. Input
-frames keep reaching the VAD *while* TTS streams, so speech during a reply closes
-the synthesis generator and truncates the output at the sample the user spoke over.
+`VoicePipeline.run_turn(frames)` (`src/hai_voice/pipeline.py`) is the loop. Input frames keep reaching the VAD _while_ TTS streams, so speech during a reply closes the synthesis generator and truncates the output at the sample the user spoke over.
 
-A live session (`src/hai_voice/session.py`) is that loop run repeatedly over one
-continuous source, with the WAV at each end replaced by a device. The frames are
-the same frames either way, which is why the whole thing stays testable without
-hardware: a list of frames and a recording stand-in for the speaker prove the same
-code path a microphone drives.
+A live session (`src/hai_voice/session.py`) is that loop run repeatedly over one continuous source, with the WAV at each end replaced by a device. The frames are the same frames either way, which is why the whole thing stays testable without hardware: a list of frames and a recording stand-in for the speaker prove the same code path a microphone drives.
 
 ## Run one turn
 
@@ -37,212 +28,108 @@ uv sync --group live        # ~6 GB of wheels; weights follow on first use
 uv run python -m hai_voice question.wav answer.wav --gateway http://127.0.0.1:8000
 ```
 
-`live` is a non-default dependency group, so a plain `uv sync` — and the gate —
-install none of it.
+`live` is a non-default dependency group, so a plain `uv sync` — and the gate — install none of it.
 
-`stt` is the smaller half: faster-whisper alone, about 420 MB rather than six
-gigabytes, for a caller that wants `--transcribe` and nothing else. That is what
-hai-surface's dock microphone spawns, so a box that only listens does not have to
-carry a synthesizer. Both groups go into the same environment:
+`stt` is the smaller half: faster-whisper alone, about 420 MB rather than six gigabytes, for a caller that wants `--transcribe` and nothing else. That is what hai-surface's dock microphone spawns, so a box that only listens does not have to carry a synthesizer. Both groups go into the same environment:
 
 ```sh
 UV_PROJECT_ENVIRONMENT=.venv-live uv sync --group live --group stt
 ```
 
-`.venv-live` rather than `.venv`, because `uv sync` prunes whatever the groups it
-was given do not name — a gate run against the default environment would quietly
-uninstall the engines from under a working microphone.
+`.venv-live` rather than `.venv`, because `uv sync` prunes whatever the groups it was given do not name — a gate run against the default environment would quietly uninstall the engines from under a working microphone.
 
-Input is 16-bit mono 16 kHz WAV. The engines are **not** runtime dependencies: every
-heavy import lives inside an `engines/*.load()`, so the package, its tests and the
-gate run on a machine that has none of them installed. CPU-only throughout — nothing
-here asks for a GPU.
+Input is 16-bit mono 16 kHz WAV. The engines are **not** runtime dependencies: every heavy import lives inside an `engines/*.load()`, so the package, its tests and the gate run on a machine that has none of them installed. CPU-only throughout — nothing here asks for a GPU.
 
-Weights, all user-local, downloaded on first use: Silero VAD ships in its wheel
-(~2 MB), faster-whisper `distil-small.en` 321 MB to the HuggingFace cache, Kokoro-82M
-313 MB. `scripts/fetch_models.py` fetches ahead of first use instead, 1.7 GB in one
-run: Parakeet 640 MB, `distil-small.en` 321 MB, and the three streaming candidates it
-measures but does not ship — sherpa-onnx Nemotron 632 MB, sherpa-onnx Zipformer 70 MB,
-Vosk 68 MB into `~/.cache/vosk`.
+Weights, all user-local, downloaded on first use: Silero VAD ships in its wheel (~2 MB), faster-whisper `distil-small.en` 321 MB to the HuggingFace cache, Kokoro-82M 313 MB. `scripts/fetch_models.py` fetches ahead of first use instead, 1.7 GB in one run: Parakeet 640 MB, `distil-small.en` 321 MB, and the three streaming candidates it measures but does not ship — sherpa-onnx Nemotron 632 MB, sherpa-onnx Zipformer 70 MB, Vosk 68 MB into `~/.cache/vosk`.
 
-Every size on this page is `du -sh` on a real install, measured 2026-09-16: 31 MB for
-a plain `uv sync`, 420 MB with `stt`, 6.0 GB with `live`, 6.1 GB with both.
+Every size on this page is `du -sh` on a real install, measured 2026-09-16: 31 MB for a plain `uv sync`, 420 MB with `stt`, 6.0 GB with `live`, 6.1 GB with both.
 
 ## Run a live session
 
-The other mode is the only one that opens audio hardware. It holds the microphone,
-answers turn after turn, plays each reply as it is generated, and shows the
-transcript growing while you speak.
+The other mode is the only one that opens audio hardware. It holds the microphone, answers turn after turn, plays each reply as it is generated, and shows the transcript growing while you speak.
 
 ```sh
 uv run python -m hai_voice --live --gateway http://127.0.0.1:8000
 ```
 
-It needs three things the file mode does not: the `live` group installed, a chat
-gateway actually answering, and a working microphone and speaker. `--turns 1` stops
-after one exchange, which is the honest first run; `--latency-ms` is the buffer knob,
-and the thing to raise first if playback breaks up.
+It needs three things the file mode does not: the `live` group installed, a chat gateway actually answering, and a working microphone and speaker. `--turns 1` stops after one exchange, which is the honest first run; `--latency-ms` is the buffer knob, and the thing to raise first if playback breaks up.
 
-**This has never been run.** Everything under it is covered by tests against
-stand-ins, and the two device commands were checked against `parec --help` and
-`pacat --help` on the development box — but opening a microphone is not something a
-test suite may do on someone's machine, so the first real session is the owner's.
-Expect to tune `--latency-ms`, and expect the wake word to matter: `AlwaysAwake` is
-still the default, so a live session answers every voice it hears, including a
-television.
+**This has never been run.** Everything under it is covered by tests against stand-ins, and the two device commands were checked against `parec --help` and `pacat --help` on the development box — but opening a microphone is not something a test suite may do on someone's machine, so the first real session is the owner's. Expect to tune `--latency-ms`, and expect the wake word to matter: `AlwaysAwake` is still the default, so a live session answers every voice it hears, including a television.
 
-Audio goes in and out through `parec` and `pacat` (`src/hai_voice/devices.py`),
-the PulseAudio compatibility tools PipeWire provides here — subprocesses rather
-than a binding, because this package declares no runtime dependencies and `--raw`
-hands over exactly the mono PCM16 the pipeline speaks.
+Audio goes in and out through `parec` and `pacat` (`src/hai_voice/devices.py`), the PulseAudio compatibility tools PipeWire provides here — subprocesses rather than a binding, because this package declares no runtime dependencies and `--raw` hands over exactly the mono PCM16 the pipeline speaks.
 
 ## Transcribe one file
 
-The third mode answers nothing and says nothing — it turns one recording into text
-and exits.
+The third mode answers nothing and says nothing — it turns one recording into text and exits.
 
 ```sh
 uv run python -m hai_voice --transcribe question.wav
 ```
 
-It exists because another process wants the words, not a conversation: the hai-surface
-cockpit's microphone button captures 16 kHz mono PCM in the browser and its gateway
-spawns this in hai-voice's own venv, the way every sidecar is reached — over a process
-boundary, never by importing across repos. Only the speech engine is loaded, so no chat
-gateway has to be answering and Kokoro need not even be installed.
+It exists because another process wants the words, not a conversation: the hai-surface cockpit's microphone button captures 16 kHz mono PCM in the browser and its gateway spawns this in hai-voice's own venv, the way every sidecar is reached — over a process boundary, never by importing across repos. Only the speech engine is loaded, so no chat gateway has to be answering and Kokoro need not even be installed.
 
-The transcript goes to stdout and nothing else does, so the caller can read the pipe as
-the answer. A recording nobody spoke into prints an empty line and exits 0, which is a
-true answer and not a failure; a file that is missing, is not a WAV, is not 16-bit, or
-is not 16 kHz exits non-zero with one line on stderr. Converting a rate or a width is
-deliberately not this mode's job — a caller that resamples wrong would get plausible
-nonsense back rather than an error.
+The transcript goes to stdout and nothing else does, so the caller can read the pipe as the answer. A recording nobody spoke into prints an empty line and exits 0, which is a true answer and not a failure; a file that is missing, is not a WAV, is not 16-bit, or is not 16 kHz exits non-zero with one line on stderr. Converting a rate or a width is deliberately not this mode's job — a caller that resamples wrong would get plausible nonsense back rather than an error.
 
 ## Stream partial transcripts
 
-`--transcribe`'s live sibling, for a caller that has no file to point at because the
-recording is still happening — a push-to-talk button that wants to show words on
-screen while the person is still talking, rather than wait for them to let go.
+`--transcribe`'s live sibling, for a caller that has no file to point at because the recording is still happening — a push-to-talk button that wants to show words on screen while the person is still talking, rather than wait for them to let go.
 
 ```sh
 python -m hai_voice --stream
 ```
 
-There is no input path: raw PCM16 mono 16 kHz arrives on stdin as it is captured,
-and EOF is what ends the utterance. Every event is one JSON object on its own line,
-flushed as it is produced — `{"ready": true}` once the streaming decoder is loaded
-and before any audio is read, `{"partial": "…"}` each time the hypothesis grows,
-and exactly one `{"final": "…"}` at EOF. The engine is the same sherpa-onnx decoder
-`--live`'s transcript strip already streams through, so it carries the same limits:
-read `docs/LIVE-TRANSCRIPT.md` before building a caller against it.
+There is no input path: raw PCM16 mono 16 kHz arrives on stdin as it is captured, and EOF is what ends the utterance. Every event is one JSON object on its own line, flushed as it is produced — `{"ready": true}` once the streaming decoder is loaded and before any audio is read, `{"partial": "…"}` each time the hypothesis grows, and exactly one `{"final": "…"}` at EOF. The engine is the same sherpa-onnx decoder `--live`'s transcript strip already streams through, so it carries the same limits: read `docs/LIVE-TRANSCRIPT.md` before building a caller against it.
 
 ## Speak a reply
 
-The fourth mode is the reply half of `--transcribe`: text in, the box's own voice out
-through its speaker. It exists for the same caller — the hai-surface gateway, which has
-a finished reply and no way to say it, because a browser page cannot reach the box's
-audio output and the synthesizer lives in this venv.
+The fourth mode is the reply half of `--transcribe`: text in, the box's own voice out through its speaker. It exists for the same caller — the hai-surface gateway, which has a finished reply and no way to say it, because a browser page cannot reach the box's audio output and the synthesizer lives in this venv.
 
 ```sh
 python -m hai_voice --speak
 ```
 
-There is no input path here either. One JSON object per line arrives on stdin:
-`{"text": "…"}` says something, `{"stop": true}` cuts off whatever is being said right
-now. Back on stdout, one object per line: `{"ready": true}` once Kokoro is loaded and
-before anything is read, then `{"spoke": "…"}` for a reply that was heard to the end
-and `{"stopped": "…"}` for one that was interrupted.
+There is no input path here either. One JSON object per line arrives on stdin: `{"text": "…"}` says something, `{"stop": true}` cuts off whatever is being said right now. Back on stdout, one object per line: `{"ready": true}` once Kokoro is loaded and before anything is read, then `{"spoke": "…"}` for a reply that was heard to the end and `{"stopped": "…"}` for one that was interrupted.
 
-The process is long-lived on purpose. Loading the synthesizer takes seconds, and a
-caller that spawned one per reply would pay that every turn, so a barge-in is a message
-rather than a kill — and `SIGTERM` still stops the audio rather than orphaning a player
-that keeps talking after the process is gone.
+The process is long-lived on purpose. Loading the synthesizer takes seconds, and a caller that spawned one per reply would pay that every turn, so a barge-in is a message rather than a kill — and `SIGTERM` still stops the audio rather than orphaning a player that keeps talking after the process is gone.
 
 ## Wake word
 
-Stubbed behind `WakeWord` (`src/hai_voice/wake.py`); `AlwaysAwake` is the default and
-covers push-to-talk. openWakeWord is the intended engine — **its pre-trained weights
-are CC-BY-NC-SA** (non-commercial, share-alike), so shipping them is a licence
-decision, while training a custom "hey jarvis" from scratch is not.
+Stubbed behind `WakeWord` (`src/hai_voice/wake.py`); `AlwaysAwake` is the default and covers push-to-talk. openWakeWord is the intended engine — **its pre-trained weights are CC-BY-NC-SA** (non-commercial, share-alike), so shipping them is a licence decision, while training a custom "hey jarvis" from scratch is not.
 
 ## Why no Pipecat (yet)
 
-The Blueprint offers Pipecat or the lighter RealtimeSTT/RealtimeTTS. Neither earns
-its weight at this transport: RealtimeSTT/RealtimeTTS own the microphone and speaker
-by design, which is exactly the hardware these tests must not need — `--live` has
-devices now, but they are two optional seams a test replaces with a list and a
-recorder, not a framework the pipeline is built inside — and Pipecat's
-interruption lives in its async frame pipeline plus a device or WebRTC transport —
-a large dependency tree and an event loop bought for one rule (*VAD speech-start
-cancels TTS*) that is twenty lines here. What is reused is the part that matters:
-the engines themselves, each behind the thin seam in `interfaces.py`. Those seams are
-what a Pipecat `FrameProcessor` would wrap when a real-time transport arrives, so the
-option stays open rather than being foreclosed.
+The Blueprint offers Pipecat or the lighter RealtimeSTT/RealtimeTTS. Neither earns its weight at this transport: RealtimeSTT/RealtimeTTS own the microphone and speaker by design, which is exactly the hardware these tests must not need — `--live` has devices now, but they are two optional seams a test replaces with a list and a recorder, not a framework the pipeline is built inside — and Pipecat's interruption lives in its async frame pipeline plus a device or WebRTC transport — a large dependency tree and an event loop bought for one rule (_VAD speech-start cancels TTS_) that is twenty lines here. What is reused is the part that matters: the engines themselves, each behind the thin seam in `interfaces.py`. Those seams are what a Pipecat `FrameProcessor` would wrap when a real-time transport arrives, so the option stays open rather than being foreclosed.
 
 ## Live transcript and barge-in
 
-The turn loop can show what it is hearing while you speak, and keep the words you
-say when you talk over an answer. It is off by default: pass
-`build_pipeline(live_transcript=True)`, which adds a second, streaming speech
-engine (Nemotron Speech Streaming 0.6B over sherpa-onnx, CPU) alongside the
-batch one that still produces the transcript a turn is answered from. `--live` turns it on for you.
+The turn loop can show what it is hearing while you speak, and keep the words you say when you talk over an answer. It is off by default: pass `build_pipeline(live_transcript=True)`, which adds a second, streaming speech engine (Nemotron Speech Streaming 0.6B over sherpa-onnx, CPU) alongside the batch one that still produces the transcript a turn is answered from. `--live` turns it on for you.
 
-A partial is only worth something while it is still being spoken, and `run_turn`
-does not return until the turn is over — so anything that wants to show or publish
-one is told during the turn, by `session.announce_partials(pipeline, callback)`.
-That decorates the streaming decoder rather than adding a pipeline parameter,
-because the seam the pipeline already talks to is the exact point every partial
-passes through, `finish()`'s tail included.
+A partial is only worth something while it is still being spoken, and `run_turn` does not return until the turn is over — so anything that wants to show or publish one is told during the turn, by `session.announce_partials(pipeline, callback)`. That decorates the streaming decoder rather than adding a pipeline parameter, because the seam the pipeline already talks to is the exact point every partial passes through, `finish()`'s tail included.
 
-Read `docs/LIVE-TRANSCRIPT.md` before building anything on it. Several of its
-limits look like bugs in the consumer rather than known behaviour of the engine —
-the live text arrives upper case and unpunctuated where the final text does not,
-it can rewrite an earlier word rather than only growing, and the accuracy figures
-in `docs/STREAMING-OPTIONS.md` are measured against a synthetic voice and are not
-a word error rate.
+Read `docs/LIVE-TRANSCRIPT.md` before building anything on it. Several of its limits look like bugs in the consumer rather than known behaviour of the engine — the live text arrives upper case and unpunctuated where the final text does not, it can rewrite an earlier word rather than only growing, and the accuracy figures in `docs/STREAMING-OPTIONS.md` are measured against a synthetic voice and are not a word error rate.
 
 ## Batch voice-note transcription
 
-`scripts/transcribe_queue.py` walks a texting vault (hai-texting `FORMAT.md`), finds
-every `![[Attachments/…]]` embed that points at audio and has no transcript under it,
-transcribes it, and writes the transcript back as the `> *transcript: …*` line that
-row of the field mapping specifies. That line is also the resume marker: an embed that
-already has one is never sent to the model again, so the job survives being killed
-mid-run — which is what lets it be idle-triggered.
+`scripts/transcribe_queue.py` walks a texting vault (hai-texting `FORMAT.md`), finds every `![[Attachments/…]]` embed that points at audio and has no transcript under it, transcribes it, and writes the transcript back as the `> *transcript: …*` line that row of the field mapping specifies. That line is also the resume marker: an embed that already has one is never sent to the model again, so the job survives being killed mid-run — which is what lets it be idle-triggered.
 
 ```sh
 uv pip install "onnx-asr[cpu,hub]" soundfile   # 640 MB of weights on first use
 python scripts/transcribe_queue.py --vault ~/texting-vault --dry-run
 ```
 
-The model is **NVIDIA Parakeet TDT 0.6B v3**, ONNX INT8 through `onnx-asr` (numpy +
-onnxruntime, no NeMo toolkit). It is the batch engine rather than V1's faster-whisper
-because it needs no CUDA/cuDNN on the loader path, runs several times faster on CPU
-and is a third the size, at slightly better English WER. It is *not* WhisperX:
-diarization and alignment answer a multi-speaker meeting, and a voice note has one
-speaker.
+The model is **NVIDIA Parakeet TDT 0.6B v3**, ONNX INT8 through `onnx-asr` (numpy + onnxruntime, no NeMo toolkit). It is the batch engine rather than V1's faster-whisper because it needs no CUDA/cuDNN on the loader path, runs several times faster on CPU and is a third the size, at slightly better English WER. It is _not_ WhisperX: diarization and alignment answer a multi-speaker meeting, and a voice note has one speaker.
 
-**Honesty about coverage.** Parakeet v3 knows 25 European languages, not Whisper's
-99, and auto-detects rather than taking a hint — so audio outside that set comes back
-as fluent-looking nonsense. The adapter therefore always runs `with_timestamps()` and
-turns the decoder's own token log-probabilities into a mean per-token probability.
-Below `--min-confidence` (0.65 by default, a starting point to calibrate on the first
-real run, not a measured constant) the line is written flagged:
+**Honesty about coverage.** Parakeet v3 knows 25 European languages, not Whisper's 99, and auto-detects rather than taking a hint — so audio outside that set comes back as fluent-looking nonsense. The adapter therefore always runs `with_timestamps()` and turns the decoder's own token log-probabilities into a mean per-token probability. Below `--min-confidence` (0.65 by default, a starting point to calibrate on the first real run, not a measured constant) the line is written flagged:
 
 ```
 > *transcript (low confidence 0.21, may be mistranscribed): kolla ni to nasu*
 ```
 
-`onnx-asr` reads PCM WAV itself; `.opus`/`.ogg`/`.flac` go through `soundfile` if it
-is installed. A container neither can decode (`.m4a`, `.aac`) is reported as failed
-and left with no marker, so it is retried once a decoder exists — never marked done.
+`onnx-asr` reads PCM WAV itself; `.opus`/`.ogg`/`.flac` go through `soundfile` if it is installed. A container neither can decode (`.m4a`, `.aac`) is reported as failed and left with no marker, so it is retried once a decoder exists — never marked done.
 
 ### As a background job
 
-hai-os `background/`'s BG3 manifest registers it as `voice-transcribe`. BG3 has not
-landed yet, so this is the entry it will carry — BG3 subprocess-invokes the script
-inside this repo's venv and never imports it, which is what keeps onnx-asr and
-onnxruntime out of `background/`'s stdlib-only environment:
+hai-os `background/`'s BG3 manifest registers it as `voice-transcribe`. BG3 has not landed yet, so this is the entry it will carry — BG3 subprocess-invokes the script inside this repo's venv and never imports it, which is what keeps onnx-asr and onnxruntime out of `background/`'s stdlib-only environment:
 
 ```toml
 [jobs.voice-transcribe]
@@ -256,23 +143,14 @@ The vault path comes from `--vault` or `$HAI_TEXTING_VAULT`.
 
 ### Runbook — the first run over real voice notes
 
-Everything above was built and tested on synthetic fixtures. Real voice notes are the
-owner's to run, by hand, in this order:
+Everything above was built and tested on synthetic fixtures. Real voice notes are the owner's to run, by hand, in this order:
 
-1. `python scripts/transcribe_queue.py --vault <vault> --dry-run` — the counts only;
-   nothing is written.
-2. Copy one conversation note plus its attachments to a scratch vault and run for
-   real there. Read the transcripts against the audio.
-3. Adjust `--min-confidence` until the flagged set matches what you would flag by
-   hand, then put that number in the manifest entry.
+1. `python scripts/transcribe_queue.py --vault <vault> --dry-run` — the counts only; nothing is written.
+2. Copy one conversation note plus its attachments to a scratch vault and run for real there. Read the transcripts against the audio.
+3. Adjust `--min-confidence` until the flagged set matches what you would flag by hand, then put that number in the manifest entry.
 4. Run over the whole vault. It is resumable, so ^C is free.
 5. Only then let BG3 schedule it.
 
 ## Tests
 
-`uv run pytest`. Everything runs offline in-process: known fixture WAVs
-(`tests/fixtures/`, regenerated by `make_fixtures.py`) round-trip through the
-pipeline, barge-in is proved with scripted VAD event sequences, and each engine
-adapter is driven by a stand-in for the model it wraps. The batch job runs over a
-synthetic one-note vault built in a tmp dir from those same fixture WAVs — no real
-export, no real voice note, ever.
+`uv run pytest`. Everything runs offline in-process: known fixture WAVs (`tests/fixtures/`, regenerated by `make_fixtures.py`) round-trip through the pipeline, barge-in is proved with scripted VAD event sequences, and each engine adapter is driven by a stand-in for the model it wraps. The batch job runs over a synthetic one-note vault built in a tmp dir from those same fixture WAVs — no real export, no real voice note, ever.
