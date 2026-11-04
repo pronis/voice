@@ -117,3 +117,59 @@ def test_a_stop_that_lands_mid_chunk_still_kills_the_player():
     assert events[-1] == {"stopped": "one two three"}
     assert speaker.stops == 1
     assert speaker.drains == 0
+
+
+def test_a_line_with_the_next_already_waiting_is_not_drained():
+    """The caller sends one sentence ahead: draining between them would leave a
+    gap the length of the next sentence's synthesis. Only the last one drains."""
+    speaker = FakeSpeaker()
+    lines = [{"text": "first one"}, {"text": "second one"}]
+    waiting = iter([True, False])
+
+    events = list(speak_lines(ToneSynthesizer(), speaker, lines, more=lambda: next(waiting)))
+
+    assert events[1:] == [{"spoke": "first one"}, {"spoke": "second one"}]
+    assert len(speaker.chunks) == 4
+    assert speaker.drains == 1
+
+
+def test_a_stop_cuts_the_lines_queued_behind_the_one_playing(monkeypatch, capsys):
+    """`run_speak` with its synthesizer and speaker replaced: the caller has sent
+    a line ahead, so a stop must cut it too, and a line after the stop is new."""
+    import io
+    import json
+    import threading
+
+    from hai_voice.__main__ import main
+
+    stopped = threading.Event()
+
+    class BlockingSynthesizer(ToneSynthesizer):
+        def stream(self, text):
+            # The first line plays until the stop arrives: the barge-in mid-sentence.
+            if text == "first one":
+                stopped.wait(5)
+            yield from super().stream(text)
+
+    class StoppingSpeaker(FakeSpeaker):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def stop(self):
+            super().stop()
+            stopped.set()
+
+    lines = [{"text": "first one"}, {"text": "sent ahead"}, {"stop": True}, {"text": "after it"}]
+    monkeypatch.setattr("sys.stdin", io.StringIO("".join(json.dumps(m) + "\n" for m in lines)))
+    monkeypatch.setattr("hai_voice.__main__.load_synthesizer", lambda voice: BlockingSynthesizer())
+    monkeypatch.setattr("hai_voice.__main__.PipeWireSpeaker", lambda latency_ms: StoppingSpeaker())
+    # run_speak installs SIGTERM/SIGINT handlers; pytest keeps its own.
+    monkeypatch.setattr("signal.signal", lambda *args: None)
+
+    assert main(["--speak"]) == 0
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert events == [{"ready": True}, {"stopped": "first one"}, {"stopped": "sent ahead"},
+                      {"spoke": "after it"}]

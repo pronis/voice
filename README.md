@@ -88,7 +88,7 @@ The fourth mode is the reply half of `--transcribe`: text in, the box's own voic
 python -m hai_voice --speak
 ```
 
-There is no input path here either. One JSON object per line arrives on stdin: `{"text": "…"}` says something, `{"stop": true}` cuts off whatever is being said right now. Back on stdout, one object per line: `{"ready": true}` once Kokoro is loaded and before anything is read, then `{"spoke": "…"}` for a reply that was heard to the end and `{"stopped": "…"}` for one that was interrupted.
+There is no input path here either. One JSON object per line arrives on stdin: `{"text": "…"}` says something, `{"stop": true}` cuts off whatever is being said right now. Back on stdout, one object per line: `{"ready": true}` once Kokoro is loaded and before anything is read, then `{"spoke": "…"}` for a reply that was heard to the end and `{"stopped": "…"}` for one that was interrupted. A caller may send the next line before the last is heard: a line with another already waiting is not drained, so the next is synthesized while this one still plays, and its `spoke` means handed to the player. A stop cuts the line playing and every line queued behind it, each answered `stopped`.
 
 The process is long-lived on purpose. Loading the synthesizer takes seconds, and a caller that spawned one per reply would pay that every turn, so a barge-in is a message rather than a kill — and `SIGTERM` still stops the audio rather than orphaning a player that keeps talking after the process is gone.
 

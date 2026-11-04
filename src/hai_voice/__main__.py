@@ -15,7 +15,7 @@ installed for a recording to become text.
 
 `python -m hai_voice --speak` is the fifth mode, and the reply half of
 `--transcribe`: one JSON object per line on stdin, `{"text": "..."}` to say
-something and `{"stop": true}` to cut off whatever is being said right now, with
+something and `{"stop": true}` to cut off whatever is being said or queued right now, with
 `{"ready": true}` and one `{"spoke": "..."}` or `{"stopped": "..."}` per line
 coming back. Long-lived on purpose — the synthesizer is loaded once and every
 later reply is spoken without paying for it again — which is also why stopping is
@@ -219,7 +219,7 @@ def run_stream() -> int:
     return 0
 
 
-def speak_lines(synthesizer, speaker, lines, stopped=None):
+def speak_lines(synthesizer, speaker, lines, stopped=None, more=None):
     """The `--speak` protocol, decoupled from stdin/stdout and from the real speaker.
 
     `lines` yields the decoded JSON objects; `stopped()` answers whether the reply
@@ -227,9 +227,15 @@ def speak_lines(synthesizer, speaker, lines, stopped=None):
     the real thing and a scripted answer in a test. Checked between chunks because
     that is the only place it can be: the synthesizer yields a phrase at a time and
     `Speaker.stop` is what drops what is already buffered.
+
+    `more()` answers whether the next line is already waiting. If it is, the line
+    just written is not drained: the next one is synthesized while the pipe still
+    plays this one, so a reply runs on without a pause per sentence. Its "spoke"
+    then means handed to the player, not yet heard; the last line of a run drains.
     """
     yield {"ready": True}
     stopped = stopped or (lambda: False)
+    more = more or (lambda: False)
     for message in lines:
         if message.get("stop"):
             # The stop itself is not answered: the line it interrupted reports it,
@@ -258,7 +264,8 @@ def speak_lines(synthesizer, speaker, lines, stopped=None):
         # Nothing is spoken until this returns: `play` only fills the server's
         # buffer, so without the drain the tail of every reply would be cut by
         # whatever came next.
-        speaker.drain()
+        if not more():
+            speaker.drain()
         yield {"spoke": text}
 
 
@@ -292,22 +299,25 @@ def run_speak(args: argparse.Namespace) -> int:
         return 1
 
     incoming: queue.Queue = queue.Queue()
-    cut = threading.Event()
+    # Each stop starts a new generation. A line read before it is cut: the one
+    # playing and every one queued behind it, which a caller sending ahead has.
+    stops = [0]
+    playing = [0]
 
     with PipeWireSpeaker(latency_ms=args.latency_ms) as speaker:
         def reader() -> None:
             for message in read_stdin_messages():
                 if message.get("stop"):
-                    cut.set()
+                    stops[0] += 1
                     speaker.stop()
                     continue
-                incoming.put(message)
+                incoming.put((stops[0], message))
             incoming.put(None)
 
         def hang_up(*_: object) -> None:
             # The speaker is a child process of its own: without this it keeps
             # playing the buffered reply after this process is gone.
-            cut.set()
+            stops[0] += 1
             speaker.stop()
             raise SystemExit(0)
 
@@ -317,15 +327,21 @@ def run_speak(args: argparse.Namespace) -> int:
 
         def queued():
             while True:
-                message = incoming.get()
-                if message is None:
+                item = incoming.get()
+                if item is None:
                     return
                 # A reply that arrives after a stop is a new one, not the cut one.
-                cut.clear()
+                playing[0], message = item
                 yield message
 
+        def stopped() -> bool:
+            return playing[0] != stops[0]
+
+        def more() -> bool:
+            return not incoming.empty()
+
         try:
-            for event in speak_lines(synthesizer, speaker, queued(), cut.is_set):
+            for event in speak_lines(synthesizer, speaker, queued(), stopped, more):
                 print(json.dumps(event), flush=True)
         except SystemExit:
             return 0
