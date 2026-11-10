@@ -10,6 +10,7 @@ import io
 import wave
 from array import array
 from collections.abc import Iterator, Sequence
+from typing import BinaryIO
 
 SAMPLE_RATE = 16_000
 
@@ -20,7 +21,7 @@ def empty_pcm16() -> Pcm16:
     return array("h")
 
 
-def read_wav(path: str) -> tuple[Pcm16, int]:
+def read_wav(path: str | BinaryIO) -> tuple[Pcm16, int]:
     """Read a mono 16-bit WAV. Stereo is downmixed; other widths are rejected."""
     with wave.open(path, "rb") as wav:
         if wav.getsampwidth() != 2:

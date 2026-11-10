@@ -57,6 +57,10 @@ STREAM_BLOCK_SAMPLES = 1024
 
 
 def main(argv: list[str] | None = None) -> int:
+    if (sys.argv[1:] if argv is None else argv)[:1] == ["serve-transcribe"]:
+        from .transcribe_server import main as serve_transcribe
+
+        return serve_transcribe(["serve-transcribe"])
     parser = argparse.ArgumentParser(prog="hai-voice", description=__doc__.splitlines()[0])
     parser.add_argument("input", nargs="?", help="16-bit mono WAV to answer")
     parser.add_argument("output", nargs="?", help="where to write the spoken reply")

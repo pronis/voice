@@ -5,6 +5,12 @@ description = "HAI OS voice sidecar: VAD -> STT -> chat gateway -> streaming TTS
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+# The GPU transcription worker (docs: README "Serve transcription on the GPU"). A named
+# script so /proc/<pid>/cmdline carries `hai-whisper`: hai-context tells it from a
+# foreign program on the card by that name.
+hai-whisper = "hai_voice.transcribe_server:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -46,6 +52,13 @@ live = [
 ]
 stt = [
     "faster-whisper>=1.0",
+]
+# The GPU worker (`hai-whisper serve-transcribe`): faster-whisper plus the CUDA 12
+# libraries ctranslate2 loads, as wheels because the box has no system cuDNN.
+gpu = [
+    "faster-whisper>=1.0",
+    "nvidia-cudnn-cu12>=9,<10",
+    "nvidia-cublas-cu12>=12,<13",
 ]
 
 [tool.ruff]

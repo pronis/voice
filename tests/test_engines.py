@@ -79,7 +79,7 @@ def test_whisper_adapter_joins_segments_and_sends_a_wav(utterance_wav):
 
     assert transcriber.transcribe(samples, rate) == "what time is it"
     assert model.audio == wav_bytes(samples, rate)
-    assert model.kwargs == {"language": "en", "beam_size": 2}
+    assert model.kwargs == {"language": "en", "beam_size": 2, "vad_filter": False}
 
 
 def test_whisper_adapter_short_circuits_on_empty_audio():

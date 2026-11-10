@@ -15,17 +15,20 @@ DEFAULT_MODEL = "distil-small.en"
 
 
 class FasterWhisperTranscriber:
-    def __init__(self, model, language: str | None = None, beam_size: int = 5) -> None:
+    def __init__(
+        self, model, language: str | None = None, beam_size: int = 5, vad_filter: bool = False
+    ) -> None:
         self.model = model
         self.language = language
         self.beam_size = beam_size
+        self.vad_filter = vad_filter
 
     def transcribe(self, samples: Sequence[int], rate: int) -> str:
         if not len(samples):
             return ""
         audio = io.BytesIO(wav_bytes(samples, rate))
         segments, _info = self.model.transcribe(
-            audio, language=self.language, beam_size=self.beam_size
+            audio, language=self.language, beam_size=self.beam_size, vad_filter=self.vad_filter
         )
         return " ".join(segment.text.strip() for segment in segments).strip()
 
