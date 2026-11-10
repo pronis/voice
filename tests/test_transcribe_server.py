@@ -10,6 +10,7 @@ import uuid
 
 import pytest
 
+from hai_voice import transcribe_server
 from hai_voice.audio import wav_bytes
 from hai_voice.transcribe_server import (
     DEFAULT_MODEL,
@@ -174,3 +175,10 @@ def test_the_loader_path_gains_the_wheel_dirs_once(tmp_path):
     assert cuda_library_path("", str(tmp_path)) == f"{cudnn}:{cublas}"
     assert cuda_library_path(f"{cudnn}:{cublas}:/x", str(tmp_path)) is None  # no re-exec loop
     assert cuda_library_path("/x", str(tmp_path / "nowhere")) is None
+
+
+def test_the_worker_names_itself_where_the_door_looks(tmp_path):
+    comm = tmp_path / "comm"
+    comm.write_text("python3\n")
+    transcribe_server.name_process(str(comm))
+    assert comm.read_text() == "hai-whisper"

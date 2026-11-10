@@ -59,6 +59,17 @@ def ensure_cuda_libs() -> None:
         os.execv(sys.executable, sys.orig_argv)
 
 
+def name_process(comm: str = "/proc/self/comm") -> None:
+    """Call this process `hai-whisper` where hai-context looks (`guests.gpu_users` reads
+    `comm`, which is the interpreter's name, not the script's): a worker taken for a foreign
+    program on the card makes the door unload the chat model."""
+    try:
+        with open(comm, "w") as f:
+            f.write("hai-whisper")
+    except OSError:
+        pass  # not Linux: nothing there reads it
+
+
 class BadRequest(Exception):
     def __init__(self, message: str, status: int = 400, kind: str = "invalid_request_error"):
         super().__init__(message)
@@ -221,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
         print("usage: hai-whisper serve-transcribe", file=sys.stderr)
         return 2
     ensure_cuda_libs()
+    name_process()
     default = os.environ.get("HAI_WHISPER_MODEL", DEFAULT_MODEL)
     return serve(
         int(os.environ.get("HAI_WHISPER_PORT", DEFAULT_PORT)),
