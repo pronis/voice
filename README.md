@@ -117,12 +117,12 @@ The same spotter runs in a browser, so a page (the cockpit, the guest app on a d
 ```js
 import { createWake } from "./wake/wake.js";
 const wake = createWake({
-  onWake: () => mic.toggle(),          // return false to ignore this wake
-  onQuiet: () => mic.toggle(),         // the person has been quiet for the set seconds
-  report: (state, detail) => {},       // off | loading | armed | awake | error
+  onWake: () => mic.toggle(), // return false to ignore this wake
+  onQuiet: () => mic.toggle(), // the person has been quiet for the set seconds
+  report: (state, detail) => {}, // off | loading | armed | awake | error
 });
 wake.setQuiet(4);
-await wake.arm();                      // opens the microphone; disarm() closes it
+await wake.arm(); // opens the microphone; disarm() closes it
 ```
 
 After a wake, `wake.js` measures quiet with an energy gate: three times the room's noise floor, learned while armed. `release()` goes back to listening without waiting for the quiet (call it when the person ends the recording by hand).
