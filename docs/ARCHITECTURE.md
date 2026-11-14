@@ -46,14 +46,16 @@ Nothing publishes off-process. A live session is a foreground process holding a 
 | `src/hai_voice/gateway.py` | the core, as one chat-completions URL |
 | `src/hai_voice/devices.py` | `Microphone` (`parec`) and `PipeWireSpeaker` (`pacat`) as subprocesses — mono PCM16, no WAV header, one `pacat` per stretch of uninterrupted speech |
 | `src/hai_voice/audio.py` | mono PCM16 helpers |
-| `src/hai_voice/wake.py` | wake word, stubbed behind the interface a real detector will implement |
+| `src/hai_voice/wake.py` | `AlwaysAwake` (push-to-talk, `--live`'s default) and a scripted stand-in |
 | `src/hai_voice/transcribe_queue.py` | batch voice-note transcription over a texting vault |
 | `src/hai_voice/engines/whisper.py` | faster-whisper behind `Transcriber`, CPU int8 by default |
 | `src/hai_voice/engines/parakeet.py` | Parakeet TDT 0.6B v3 behind `FileTranscriber`, ONNX INT8 on CPU |
 | `src/hai_voice/engines/sherpa_onnx.py` | Nemotron Speech Streaming 0.6B behind `StreamingTranscriber`, over sherpa-onnx |
+| `src/hai_voice/engines/sherpa_kws.py` | sherpa-onnx open-vocabulary keyword spotter behind `WakeWord`; the phrase is text, the model downloads to `~/.cache/hai-voice/` |
 | `src/hai_voice/engines/silero.py` | Silero VAD behind `VAD` |
 | `src/hai_voice/engines/kokoro.py` | Kokoro behind `Synthesizer` |
 | `scripts/fetch_models.py` | pulls the weights; nothing downloads at import time |
+| `scripts/live_wake_check.py` | wake-word recall and false wakes on Kokoro speech, over lead-in offsets |
 
 ## Gate
 
@@ -69,7 +71,7 @@ The real engines are the `live` dependency group, opted into with `uv sync --gro
 - Weights absent where a real engine is wired instead of a stand-in.
 - The gateway URL moving, or requiring auth the CLI does not send.
 - PipeWire absent or the device names changing under `devices.py`.
-- A wake-word detector landing under a licence the owner has not accepted — the interface exists, the detector does not.
+- The k2-fsa release URL for the keyword model moving: the first `--wake` or `--dictate` on a fresh box then fails at load.
 
 ## Decisions
 

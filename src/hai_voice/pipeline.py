@@ -55,8 +55,9 @@ class VoicePipeline:
         self,
         vad: VAD,
         transcriber: Transcriber,
-        chat: ChatClient,
-        synthesizer: Synthesizer,
+        # None for a listen-only pipeline: `hear` uses neither, `run_turn` needs both.
+        chat: ChatClient | None,
+        synthesizer: Synthesizer | None,
         wake_word: WakeWord | None = None,
         rate: int = SAMPLE_RATE,
         streaming_transcriber: StreamingTranscriber | None = None,
@@ -72,7 +73,23 @@ class VoicePipeline:
         self.speaker = speaker
 
     def run_turn(self, source: Iterable[Sequence[int]]) -> Turn:
+        if self.chat is None or self.synthesizer is None:
+            raise RuntimeError("a listen-only pipeline can hear() but not run_turn()")
         stream = iter(source)
+        turn = self.hear(stream)
+        if not turn.heard_speech:
+            return turn
+        turn.reply = self.chat.reply(turn.transcript)
+        self._speak(turn, stream)
+        return turn
+
+    def hear(self, stream: Iterator[Sequence[int]]) -> Turn:
+        """The listening half of a turn: wait for the wake word, capture one utterance,
+        transcribe it. `--dictate` stops here; `run_turn` goes on to answer.
+
+        `stream` is an iterator, not an iterable, because `run_turn` keeps reading the
+        same one for barge-in after this returns.
+        """
         turn = Turn(rate=self.rate)
         self.vad.reset()
         self.wake_word.reset()
@@ -80,12 +97,8 @@ class VoicePipeline:
             self.streaming_transcriber.reset()
 
         speech = self._listen(stream, turn)
-        if not turn.heard_speech:
-            return turn
-
-        turn.transcript = self.transcriber.transcribe(speech, self.rate)
-        turn.reply = self.chat.reply(turn.transcript)
-        self._speak(turn, stream)
+        if turn.heard_speech:
+            turn.transcript = self.transcriber.transcribe(speech, self.rate)
         return turn
 
     def _listen(self, stream: Iterator[Sequence[int]], turn: Turn) -> Sequence[int]:
@@ -93,11 +106,13 @@ class VoicePipeline:
         speech = empty_pcm16()
         capturing = False
         awake = False
+        waited = False
         lead_in: deque[Sequence[int]] = deque(maxlen=self._lead_in_frames())
         for frame in stream:
             if not awake:
                 awake = self.wake_word.detect(frame)
                 if not awake:
+                    waited = True
                     continue
             event = self.vad.process(frame)
             if event is VadEvent.SPEECH_START:
@@ -105,6 +120,12 @@ class VoicePipeline:
                 turn.heard_speech = True
                 for earlier in lead_in:
                     self._hear(earlier)
+                    # A wake phrase that had to be waited for is usually followed by
+                    # speech straight on ("hey jarvis, what time…"): the VAD wakes up
+                    # mid-word and declares the start a few frames late, so the batch
+                    # transcriber gets the lead-in too or it loses the first word.
+                    if waited:
+                        speech.extend(earlier)
                 lead_in.clear()
             if capturing:
                 speech.extend(frame)
@@ -132,8 +153,9 @@ class VoicePipeline:
         this the running pipeline would be worse than the numbers that chose
         the engine.
 
-        The lead-in goes to the live decoder only, never into `speech` — the batch
-        transcriber is handed exactly the samples it always was.
+        The lead-in goes to the live decoder only, never into `speech`, unless a wake
+        word had to be waited for: then the batch transcriber gets it too (see
+        `_listen`). An always-armed turn hands it exactly the samples it always was.
         """
         return max(1, round(LEAD_IN_SECONDS * self.rate / self.vad.frame_size))
 
@@ -157,6 +179,7 @@ class VoicePipeline:
 
     def _speak(self, turn: Turn, stream: Iterator[Sequence[int]]) -> None:
         """Play out the reply, feeding the VAD the input that arrives alongside it."""
+        assert self.synthesizer is not None  # run_turn refused a listen-only pipeline
         out = empty_pcm16()
         chunks = self.synthesizer.stream(turn.reply)
         try:

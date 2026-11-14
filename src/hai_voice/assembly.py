@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from .audio import SAMPLE_RATE
-from .engines import kokoro, sherpa_onnx, silero, whisper
+from .engines import kokoro, sherpa_kws, sherpa_onnx, silero, whisper
 from .engines.kokoro import ToneSynthesizer
 from .engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
 from .gateway import DEFAULT_BASE_URL, EchoChatClient, GatewayChatClient
@@ -26,6 +26,7 @@ def build_pipeline(
     system_prompt: str | None = None,
     live_transcript: bool = False,
     speaker: Speaker | None = None,
+    wake_phrase: str | None = None,
 ) -> VoicePipeline:
     """The Blueprint slot 10 default: Silero VAD, faster-whisper, gateway, Kokoro.
 
@@ -39,15 +40,41 @@ def build_pipeline(
     `speaker` is where the reply is heard. Without one the reply is only collected
     into `turn.audio`, which is all a file-in/file-out run needs — but barge-in then
     has nothing anyone could actually interrupt, so a live session passes one.
+
+    `wake_phrase` arms the sherpa-onnx keyword spotter; without one every voice is
+    answered, a television included.
     """
     return VoicePipeline(
         vad=silero.load(SAMPLE_RATE),
         transcriber=whisper.load(stt_model),
         chat=GatewayChatClient(base_url, model=model, system_prompt=system_prompt),
         synthesizer=kokoro.load(voice=voice),
-        wake_word=AlwaysAwake(),
+        wake_word=wake_word(wake_phrase),
         streaming_transcriber=sherpa_onnx.load(SAMPLE_RATE) if live_transcript else None,
         speaker=speaker,
+    )
+
+
+def wake_word(phrase: str | None, threshold: float = sherpa_kws.DEFAULT_THRESHOLD):
+    return sherpa_kws.load(phrase, threshold=threshold) if phrase else AlwaysAwake()
+
+
+def build_listener(
+    phrase: str = sherpa_kws.DEFAULT_PHRASE,
+    threshold: float = sherpa_kws.DEFAULT_THRESHOLD,
+    stt_model: str = whisper.DEFAULT_MODEL,
+) -> VoicePipeline:
+    """Wake word, VAD and batch transcriber only: what `--dictate` runs `hear` on.
+
+    No chat client and no synthesizer, so no gateway has to answer and Kokoro is
+    never loaded.
+    """
+    return VoicePipeline(
+        vad=silero.load(SAMPLE_RATE),
+        transcriber=whisper.load(stt_model),
+        chat=None,
+        synthesizer=None,
+        wake_word=wake_word(phrase, threshold),
     )
 
 

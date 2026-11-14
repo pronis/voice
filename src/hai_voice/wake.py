@@ -1,9 +1,7 @@
-"""Wake word, stubbed behind the interface the real detector will implement.
+"""Wake words that need no model: the always-armed gate and a test stand-in.
 
-openWakeWord is the intended engine (custom-trained "hey jarvis"), deferred
-because its **pre-trained weights are CC-BY-NC-SA** — non-commercial, share-alike.
-Training a wake phrase from scratch avoids that licence; shipping the pre-trained
-melspectrogram/embedding models does not. Nothing here depends on it yet.
+The real detector is `engines/sherpa_kws.py` (sherpa-onnx keyword spotting,
+Apache-2.0); openWakeWord was set aside for its CC-BY-NC-SA phrase models (D.3).
 """
 
 from __future__ import annotations

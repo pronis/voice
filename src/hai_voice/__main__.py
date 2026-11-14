@@ -28,6 +28,11 @@ file to hold open while the caller is still recording into it — and one JSON
 object per line goes to stdout as the hypothesis grows, ending in exactly one
 final line at EOF. It loads the streaming decoder alone, same as `--transcribe`
 loads the batch one, so no gateway and no TTS are needed here either.
+
+`python -m hai_voice --dictate` is the sixth mode: it holds the microphone, waits
+for the wake phrase ("hey jarvis" unless `--wake` names another), transcribes the
+one utterance that follows and prints it as a JSON line, then waits again. No
+gateway and no TTS; the wake word is sherpa-onnx's keyword spotter.
 """
 
 from __future__ import annotations
@@ -41,11 +46,12 @@ import threading
 import wave
 from array import array
 
-from .assembly import build_pipeline
+from .assembly import build_listener, build_pipeline
 from .audio import SAMPLE_RATE, frames, read_wav, write_wav
 from .devices import DEFAULT_LATENCY_MS, Microphone, PipeWireSpeaker
 from .engines.kokoro import DEFAULT_VOICE
 from .engines.kokoro import load as load_synthesizer
+from .engines.sherpa_kws import DEFAULT_PHRASE, DEFAULT_THRESHOLD
 from .engines.sherpa_onnx import load as load_streaming_transcriber
 from .engines.whisper import load as load_transcriber
 from .gateway import DEFAULT_BASE_URL
@@ -92,8 +98,29 @@ def main(argv: list[str] | None = None) -> int:
             "through the speaker; no gateway, no microphone"
         ),
     )
+    parser.add_argument(
+        "--dictate",
+        action="store_true",
+        help=(
+            "hold the microphone; after each wake phrase print the next utterance's "
+            "transcript as a JSON line (opens audio hardware); no gateway, no reply"
+        ),
+    )
+    parser.add_argument(
+        "--wake",
+        metavar="PHRASE",
+        default=None,
+        help=f"--dictate/--live: the wake phrase (--dictate default {DEFAULT_PHRASE!r}; "
+        "--live default none, answers every voice)",
+    )
+    parser.add_argument(
+        "--wake-threshold",
+        type=float,
+        default=DEFAULT_THRESHOLD,
+        help="--dictate/--live: higher fires less often, on false wakes raise it",
+    )
     parser.add_argument("--voice", default=DEFAULT_VOICE, help="--speak/--live: the TTS voice")
-    parser.add_argument("--turns", type=int, default=None, help="--live: stop after N turns")
+    parser.add_argument("--turns", type=int, default=None, help="--live/--dictate: stop after N")
     parser.add_argument(
         "--latency-ms",
         type=int,
@@ -116,6 +143,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.live or args.input or args.output:
             parser.error("--speak reads text off stdin; it takes no file and not --live")
         return run_speak(args)
+
+    if args.dictate:
+        if args.live or args.input or args.output:
+            parser.error("--dictate holds the microphone; it takes no file and not --live")
+        return run_dictate(args)
 
     if args.live:
         if args.input or args.output:
@@ -360,7 +392,11 @@ def run_live(args: argparse.Namespace) -> int:
     """
     with PipeWireSpeaker(latency_ms=args.latency_ms) as speaker:
         pipeline = build_pipeline(
-            base_url=args.gateway, model=args.model, live_transcript=True, speaker=speaker
+            base_url=args.gateway,
+            model=args.model,
+            live_transcript=True,
+            speaker=speaker,
+            wake_phrase=args.wake,
         )
         announce_partials(pipeline, show_partial)
         print("listening — ctrl-c to stop", file=sys.stderr)
@@ -373,6 +409,52 @@ def run_live(args: argparse.Namespace) -> int:
         except KeyboardInterrupt:
             print("", file=sys.stderr)
     return 0 if answered else 1
+
+
+def dictate_lines(pipeline, frames, limit: int | None = None):
+    """The `--dictate` protocol: `{"ready": true}`, then one `{"heard": ...}` per
+    utterance after a wake phrase. Decoupled from the microphone so tests drive it
+    with scripted frames; ends when the frames do or after `limit` utterances.
+    """
+    yield {"ready": True}
+    stream = iter(frames)
+    heard = 0
+    while limit is None or heard < limit:
+        turn = pipeline.hear(stream)
+        if not turn.heard_speech:
+            return
+        heard += 1
+        yield {"heard": turn.transcript}
+
+
+class AnnouncedWake:
+    """Says on stderr when the wake phrase fired, so a miss by the VAD after it can
+    be told from a wake word that never heard you."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+
+    def reset(self) -> None:
+        self.inner.reset()
+
+    def detect(self, frame) -> bool:
+        fired = self.inner.detect(frame)
+        if fired:
+            print("awake — speak", file=sys.stderr, flush=True)
+        return fired
+
+
+def run_dictate(args: argparse.Namespace) -> int:
+    pipeline = build_listener(phrase=args.wake or DEFAULT_PHRASE, threshold=args.wake_threshold)
+    pipeline.wake_word = AnnouncedWake(pipeline.wake_word)
+    print(f"say {args.wake or DEFAULT_PHRASE!r} — ctrl-c to stop", file=sys.stderr)
+    try:
+        with Microphone(pipeline.vad.frame_size, latency_ms=args.latency_ms) as microphone:
+            for event in dictate_lines(pipeline, microphone.frames(), limit=args.turns):
+                print(json.dumps(event), flush=True)
+    except KeyboardInterrupt:
+        print("", file=sys.stderr)
+    return 0
 
 
 def show_partial(text: str) -> None:

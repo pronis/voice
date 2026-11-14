@@ -54,7 +54,7 @@ uv run python -m hai_voice --live --gateway http://127.0.0.1:8000
 
 It needs three things the file mode does not: the `live` group installed, a chat gateway actually answering, and a working microphone and speaker. `--turns 1` stops after one exchange, which is the honest first run; `--latency-ms` is the buffer knob, and the thing to raise first if playback breaks up.
 
-**This has never been run.** Everything under it is covered by tests against stand-ins, and the two device commands were checked against `parec --help` and `pacat --help` on the development box — but opening a microphone is not something a test suite may do on someone's machine, so the first real session is the owner's. Expect to tune `--latency-ms`, and expect the wake word to matter: `AlwaysAwake` is still the default, so a live session answers every voice it hears, including a television.
+**This has never been run.** Everything under it is covered by tests against stand-ins, and the two device commands were checked against `parec --help` and `pacat --help` on the development box — but opening a microphone is not something a test suite may do on someone's machine, so the first real session is the owner's. Expect to tune `--latency-ms`, and expect the wake word to matter: `AlwaysAwake` is still the default, so a live session answers every voice it hears, including a television, unless `--wake "hey jarvis"` arms the spotter.
 
 Audio goes in and out through `parec` and `pacat` (`src/hai_voice/devices.py`), the PulseAudio compatibility tools PipeWire provides here — subprocesses rather than a binding, because this package declares no runtime dependencies and `--raw` hands over exactly the mono PCM16 the pipeline speaks.
 
@@ -94,7 +94,21 @@ The process is long-lived on purpose. Loading the synthesizer takes seconds, and
 
 ## Wake word
 
-Stubbed behind `WakeWord` (`src/hai_voice/wake.py`); `AlwaysAwake` is the default and covers push-to-talk. openWakeWord is the intended engine — **its pre-trained weights are CC-BY-NC-SA** (non-commercial, share-alike), so shipping them is a licence decision, while training a custom "hey jarvis" from scratch is not.
+`WakeWord` (`src/hai_voice/interfaces.py`) is the gate in front of the VAD: frames before the wake phrase never reach it. Two implementations: `AlwaysAwake` (`src/hai_voice/wake.py`), for push-to-talk and the default of `--live`, and `SherpaWakeWord` (`src/hai_voice/engines/sherpa_kws.py`), sherpa-onnx's open-vocabulary keyword spotter. The spotter is a 3.3M-parameter streaming recogniser that may only output the phrases it is given, so the phrase is text, not a trained model: `--wake "hey jarvis"` on `--live` or `--dictate`. Model and code are Apache-2.0; openWakeWord was the earlier plan and was set aside because its pre-trained phrase models are CC-BY-NC-SA (hai-os `DECISIONS.md` D.3).
+
+The model (~20 MB) downloads on first use from the k2-fsa release into `~/.cache/hai-voice/`. `sentencepiece` (live group) turns the phrase into the model's word pieces at load.
+
+Measured 2026-11-14 with Kokoro voices on a noise floor, not a microphone: 91% of "hey jarvis" utterances fire, 0 of 120 near-misses do ("hey Travis", "Jarvis Cocker"), at about 3% of one core. A miss depends on where the phrase falls against the model's audio chunks, so saying it again works. `scripts/live_wake_check.py` reruns that measurement for any phrase or threshold. A real room sets the threshold: raise `--wake-threshold` (default 0.1) on false wakes, lower it on misses.
+
+### Dictate: the wake word, then a transcript
+
+```sh
+UV_PROJECT_ENVIRONMENT=.venv-live uv run python -m hai_voice --dictate
+```
+
+Holds the microphone, waits for "hey jarvis" (`--wake` changes it), says `awake — speak` on stderr when the phrase fires, transcribes the one utterance that follows with faster-whisper and prints `{"heard": "..."}` on stdout, then waits again. The first line is `{"ready": true}`. No gateway and no TTS are loaded. `--turns N` stops after N utterances.
+
+**Leave a beat after "hey jarvis".** The spotter fires 0.35 to 0.9 s after the phrase ends, later when speech runs straight on, and nothing heard before it fires reaches the transcript. With a short pause every test utterance came through whole; spoken straight on ("hey jarvis, what time is it"), 2 of 4 test voices lost the first word or two (measured 2026-11-14, Kokoro). Locating the phrase's end from sherpa's keyword timestamps was tried and dropped: on a long stream they count from an origin sherpa moves itself.
 
 ## Why no Pipecat (yet)
 
