@@ -110,6 +110,33 @@ Holds the microphone, waits for "hey jarvis" (`--wake` changes it), says `awake 
 
 **Leave a beat after "hey jarvis".** The spotter fires 0.35 to 0.9 s after the phrase ends, later when speech runs straight on, and nothing heard before it fires reaches the transcript. With a short pause every test utterance came through whole; spoken straight on ("hey jarvis, what time is it"), 2 of 4 test voices lost the first word or two (measured 2026-11-14, Kokoro). Locating the phrase's end from sherpa's keyword timestamps was tried and dropped: on a long stream they count from an origin sherpa moves itself.
 
+### In a web page: `web/`
+
+The same spotter runs in a browser, so a page (the cockpit, the guest app on a desktop, an Android phone or a phone's browser) hears "hey jarvis" on the device itself, with no Python and no audio leaving the device before the phrase (hai-os `DECISIONS.md` D.135). `web/` holds sherpa-onnx's keyword spotter built to WebAssembly with the same gigaspeech model baked in and the same score and threshold (`tests/test_web.py` holds them equal) (`sherpa-onnx-wasm-kws-main.{js,wasm,data}`, about 18 MB that each device downloads once), the worker that runs it (`wake-worker.js`) and `wake.js`, the module a page imports:
+
+```js
+import { createWake } from "./wake/wake.js";
+const wake = createWake({
+  onWake: () => mic.toggle(),          // return false to ignore this wake
+  onQuiet: () => mic.toggle(),         // the person has been quiet for the set seconds
+  report: (state, detail) => {},       // off | loading | armed | awake | error
+});
+wake.setQuiet(4);
+await wake.arm();                      // opens the microphone; disarm() closes it
+```
+
+After a wake, `wake.js` measures quiet with an energy gate: three times the room's noise floor, learned while armed. `release()` goes back to listening without waiting for the quiet (call it when the person ends the recording by hand).
+
+The built files are committed, so nothing builds on a box. `web/build.sh` rebuilds them from a pinned sherpa-onnx commit (about 20 minutes, 2 GB under `~/.cache/hai-voice/build`); only needed to change the model or sherpa-onnx.
+
+`web/check.py` checks a change end to end in headless Chrome whose fake microphone plays Kokoro saying "Hey Jarvis.", a beat, then a request, in four voices, and a clip of near-misses:
+
+```sh
+UV_PROJECT_ENVIRONMENT=.venv-live .venv-live/bin/python web/check.py --quiet 4
+```
+
+Measured 2026-11-14 on this laptop (headless Chrome, fake microphone): 3 of 4 voices woke once (bf_emma missed), release came 0.5 to 0.7 s before the expected time (the last word plus 4 s; Kokoro's trailing silence counts as speech in that figure), 0 of 4 near-misses woke, armed 1.2 s after the page asked for the microphone.
+
 ## Why no Pipecat (yet)
 
 The Blueprint offers Pipecat or the lighter RealtimeSTT/RealtimeTTS. Neither earns its weight at this transport: RealtimeSTT/RealtimeTTS own the microphone and speaker by design, which is exactly the hardware these tests must not need — `--live` has devices now, but they are two optional seams a test replaces with a list and a recorder, not a framework the pipeline is built inside — and Pipecat's interruption lives in its async frame pipeline plus a device or WebRTC transport — a large dependency tree and an event loop bought for one rule (_VAD speech-start cancels TTS_) that is twenty lines here. What is reused is the part that matters: the engines themselves, each behind the thin seam in `interfaces.py`. Those seams are what a Pipecat `FrameProcessor` would wrap when a real-time transport arrives, so the option stays open rather than being foreclosed.
