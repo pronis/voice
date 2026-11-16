@@ -13,6 +13,7 @@
      wake.setQuiet(4);  // seconds of quiet that end a woken recording
      wake.release();    // the recording ended some other way (a press): spot again
      wake.disarm();     // microphone closed, spotter freed
+     wake.stream        // the open MediaStream while armed: record on it, never stop its tracks
 
    `onWake` returning false declines the wake (the page is already recording).
    `report(state, detail)` draws it: "loading", "armed", "awake", "off", "error". */
@@ -160,5 +161,8 @@ export function createWake({ onWake, onQuiet, report = () => {}, base = new URL(
     release,
     setQuiet(seconds) { quietLimit = seconds; },
     get state() { return state; },
+    // The open microphone, so the page's recorder can start on it at the wake instead of
+    // asking for a second capture, which costs a device open and the words said meanwhile.
+    get stream() { return open?.stream ?? null; },
   };
 }
