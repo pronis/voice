@@ -22,6 +22,7 @@ README.md carries it.
 from __future__ import annotations
 
 import contextlib
+import json
 import subprocess
 from array import array
 from collections.abc import Iterator, Sequence
@@ -37,9 +38,15 @@ DEFAULT_LATENCY_MS = 50
 BYTES_PER_SAMPLE = 2
 
 
-def record_command(rate: int = SAMPLE_RATE, latency_ms: int = DEFAULT_LATENCY_MS) -> list[str]:
-    """`parec` reading mono PCM16 at `rate` to stdout, with no WAV header."""
-    return [
+def record_command(
+    rate: int = SAMPLE_RATE, latency_ms: int = DEFAULT_LATENCY_MS, device: str | None = None
+) -> list[str]:
+    """`parec` reading mono PCM16 at `rate` to stdout, with no WAV header.
+
+    `device` pins the stream to one source; without it PipeWire links the default,
+    which is a Bluetooth headset's mic whenever one is connected.
+    """
+    command = [
         "parec",
         "--raw",
         "--format=s16le",
@@ -47,6 +54,35 @@ def record_command(rate: int = SAMPLE_RATE, latency_ms: int = DEFAULT_LATENCY_MS
         "--channels=1",
         f"--latency-msec={latency_ms}",
     ]
+    return [*command, f"--device={device}"] if device else command
+
+
+def list_sources() -> list[dict]:
+    """`pactl -f json list sources`; empty when `pactl` is missing or fails."""
+    try:
+        done = subprocess.run(
+            ["pactl", "-f", "json", "list", "sources"], capture_output=True, text=True, timeout=5
+        )
+        return json.loads(done.stdout) if done.returncode == 0 else []
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        return []
+
+
+def pick_source(sources: list[dict], override: str | None = None) -> str | None:
+    """The microphone an always-on listener records from, by node name.
+
+    Never a Bluetooth headset unless the owner names it: WirePlumber switches a
+    headset from A2DP to HFP when a recording links to its mic, and whatever was
+    playing through it stops. A stream pinned elsewhere never triggers the switch.
+    An override that is not plugged in falls back rather than leaving the box deaf.
+    """
+    mics = [s for s in sources if s.get("properties", {}).get("media.class") == "Audio/Source"]
+    if override in {s["name"] for s in mics}:
+        return override
+    wired = [s for s in mics if s["properties"].get("device.api") != "bluez5"]
+    # The laptop's own mic first: a USB device plugged in for a call is not the room.
+    wired.sort(key=lambda s: s["properties"].get("device.form_factor") != "internal")
+    return wired[0]["name"] if wired else None
 
 
 def play_command(rate: int, latency_ms: int = DEFAULT_LATENCY_MS) -> list[str]:
@@ -90,7 +126,7 @@ def pcm16_frames(stream, frame_size: int) -> Iterator[Pcm16]:
 
 
 class Microphone:
-    """The default input, as an endless iterator of frames.
+    """One input (the default unless `device` names one), as an endless iterator of frames.
 
     One instance is opened per session and its `frames()` iterator is handed to
     every turn, because the microphone does not stop between them: a fresh iterator
@@ -102,10 +138,11 @@ class Microphone:
         frame_size: int,
         rate: int = SAMPLE_RATE,
         latency_ms: int = DEFAULT_LATENCY_MS,
+        device: str | None = None,
     ) -> None:
         self.frame_size = frame_size
         self.rate = rate
-        self._command = record_command(rate, latency_ms)
+        self._command = record_command(rate, latency_ms, device)
         self._process: subprocess.Popen | None = None
 
     def __enter__(self) -> Microphone:

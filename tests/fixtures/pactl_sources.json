@@ -1,0 +1,50 @@
+[
+  {
+    "name": "alsa_output.pci-0000_00_1f.3.analog-stereo.monitor",
+    "monitor_source": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+    "properties": {
+      "device.api": "alsa",
+      "media.class": "Audio/Sink",
+      "device.form_factor": "internal",
+      "device.bus": "pci",
+      "node.name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+      "device.class": "monitor"
+    }
+  },
+  {
+    "name": "alsa_input.pci-0000_00_1f.3.analog-stereo",
+    "monitor_source": "",
+    "properties": {
+      "device.api": "alsa",
+      "media.class": "Audio/Source",
+      "device.form_factor": "internal",
+      "device.bus": "pci",
+      "node.name": "alsa_input.pci-0000_00_1f.3.analog-stereo",
+      "device.class": "sound"
+    }
+  },
+  {
+    "name": "bluez_input.00:11:22:33:44:55",
+    "monitor_source": "",
+    "properties": {
+      "device.api": "bluez5",
+      "media.class": "Audio/Source",
+      "device.form_factor": "headphone",
+      "device.bus": "bluetooth",
+      "bluez5.loopback": "true",
+      "node.name": "bluez_input.00:11:22:33:44:55"
+    }
+  },
+  {
+    "name": "bluez_output.00_11_22_33_44_55.1.monitor",
+    "monitor_source": "bluez_output.00_11_22_33_44_55.1",
+    "properties": {
+      "device.api": "bluez5",
+      "media.class": "Audio/Sink",
+      "device.form_factor": "headphone",
+      "device.bus": "bluetooth",
+      "node.name": "bluez_output.00_11_22_33_44_55.1",
+      "device.class": "monitor"
+    }
+  }
+]
