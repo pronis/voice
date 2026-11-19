@@ -120,6 +120,8 @@ What `hai-wake.service` runs, so "hey jarvis" works whether or not any page is o
 
 It records from the first microphone that is not a Bluetooth headset (`devices.pick_source`), the laptop's own before a USB one. A recording on a headset's mic makes WirePlumber switch the headset from A2DP to HFP, and whatever plays through it pauses; a stream pinned to another source never triggers that, and calls keep the switch. `--source <node.name>` (`pactl list sources short`) names another device, a headset included.
 
+That microphone is recorded through WebRTC's noise suppression, gain control and echo cancellation (`devices.CleanedSource`: a private `pipewire -c` process publishing `hai_wake_clean`, gone when the service stops), the processing the cockpit's own spotter got from the browser. Raw, the laptop's mic was too noisy for the spotter: measured 2026-11-19 on omarchy, the floor fell from RMS 329 to 33 cleaned, and a synthetic "hey jarvis" at mic level on that floor fired 9 times in 24 against 3 raw. The echo reference is the default output's monitor, so the box's own voice is taken out and no new output appears. When the cleaner cannot start, the raw mic is recorded and the log says so. The log also names each phrase heard and each wake nobody spoke after: a "hey jarvis" with neither line was never heard.
+
 `scripts/wake_service_check.py` runs the real spotter and VAD over Kokoro's "Hey Jarvis." plus a request in four voices, against a stub gateway. Measured 2026-11-19 on omarchy: each voice asked once, with the request and its quiet as the audio; "Hey Travis." asked nothing. At exactly 1.0 s of lead-in two voices miss the phrase, the spotter's known blind spot.
 
 ### In a web page: `web/`

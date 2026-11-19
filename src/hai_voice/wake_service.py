@@ -107,6 +107,12 @@ class GatewayAsk:
         self.ws = None
 
     def woke(self, awake: bool) -> None:
+        # Without these a wake nobody spoke after left no trace, and a phrase the
+        # spotter missed looked the same as one whose light never reached a page.
+        if awake:
+            logger.info("heard the phrase")
+        elif self.ws is not None:
+            logger.info("nobody spoke after the phrase")
         self.close()
         if awake:
             self.ws = self.connect()
@@ -163,7 +169,7 @@ def serve(phrase: str, threshold: float, source_override: str | None = None) -> 
     from websockets.sync.client import connect
 
     from .assembly import wake_word
-    from .devices import Microphone, list_sources, pick_source
+    from .devices import CleanedSource, Microphone, list_sources, pick_source
     from .engines import silero
     from .pipeline import VoicePipeline
 
@@ -199,7 +205,9 @@ def serve(phrase: str, threshold: float, source_override: str | None = None) -> 
         # later is picked at the next setting change or restart; watch `pactl subscribe`
         # if that matters.
         try:
-            with Microphone(vad.frame_size, device=device) as microphone:
+            with CleanedSource(device) as source, Microphone(
+                vad.frame_size, device=source
+            ) as microphone:
                 frames = until_changed(microphone.frames(), path, SAMPLE_RATE // vad.frame_size)
                 while (turn := pipeline.hear(iter(frames))).heard_speech:
                     logger.info("asked (%d characters)", len(turn.transcript))

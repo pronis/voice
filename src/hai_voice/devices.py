@@ -23,11 +23,17 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
+import os
 import subprocess
+import tempfile
+import time
 from array import array
 from collections.abc import Iterator, Sequence
 
 from .audio import SAMPLE_RATE, Pcm16
+
+logger = logging.getLogger(__name__)
 
 #: How much audio the server is asked to buffer. This is the barge-in knob: it is
 #: the floor on how late an interruption can be noticed, and the ceiling on how
@@ -76,13 +82,115 @@ def pick_source(sources: list[dict], override: str | None = None) -> str | None:
     playing through it stops. A stream pinned elsewhere never triggers the switch.
     An override that is not plugged in falls back rather than leaving the box deaf.
     """
-    mics = [s for s in sources if s.get("properties", {}).get("media.class") == "Audio/Source"]
+    mics = [s for s in sources if s.get("properties", {}).get("media.class") == "Audio/Source"
+            and s.get("name") != CLEAN_SOURCE]
     if override in {s["name"] for s in mics}:
         return override
     wired = [s for s in mics if s["properties"].get("device.api") != "bluez5"]
     # The laptop's own mic first: a USB device plugged in for a call is not the room.
     wired.sort(key=lambda s: s["properties"].get("device.form_factor") != "internal")
     return wired[0]["name"] if wired else None
+
+
+#: The cleaned copy of the chosen mic that `CleanedSource` publishes.
+CLEAN_SOURCE = "hai_wake_clean"
+#: How long `CleanedSource` waits for its node before recording the raw mic instead.
+CLEAN_READY_S = 5.0
+
+
+def cleaner_config(device: str) -> str:
+    """A `pipewire -c` config running WebRTC's noise suppression, gain control and echo
+    cancellation on `device`, published as `CLEAN_SOURCE`.
+
+    The page spotter this replaced got all three from the browser (`getUserMedia`'s
+    defaults); raw `parec` gets none. Measured 2026-11-19 on omarchy: the internal
+    mic's floor drops from RMS 329 to 33, and a synthetic "hey jarvis" at mic level
+    on that floor fired 9 times in 24 cleaned against 3 raw.
+
+    `monitor.mode` takes the echo reference from the default sink's monitor instead of
+    creating a sink, so nothing new appears among the outputs and the box's own voice
+    is cancelled whatever it plays through. The capture never falls back to the default
+    source: that could be a headset, the switch to HFP `pick_source` exists to avoid.
+    """
+    target = json.dumps(device)
+    return f"""context.modules = [
+  {{ name = libpipewire-module-protocol-native }}
+  {{ name = libpipewire-module-client-node }}
+  {{ name = libpipewire-module-adapter }}
+  {{ name = libpipewire-module-echo-cancel
+    args = {{
+      library.name = aec/libspa-aec-webrtc
+      monitor.mode = true
+      aec.args = {{
+        webrtc.noise_suppression = true
+        webrtc.gain_control = true
+        webrtc.extended_filter = false
+      }}
+      capture.props = {{
+        node.name = "hai_wake_capture"
+        target.object = {target}
+        node.dont-fallback = true
+        node.dont-reconnect = true
+      }}
+      source.props = {{
+        node.name = "{CLEAN_SOURCE}"
+        node.description = "HAI OS wake word (cleaned)"
+        priority.session = 0
+        priority.driver = 0
+      }}
+    }}
+  }}
+]
+"""
+
+
+class CleanedSource:
+    """`device` through `cleaner_config`, for as long as the `with` block runs; entering
+    gives the node name to record from. The raw `device` when the cleaner cannot start,
+    since a box with no WebRTC module still hears, only less well."""
+
+    def __init__(self, device: str, ready_s: float = CLEAN_READY_S) -> None:
+        self.device = device
+        self.ready_s = ready_s
+        self._process: subprocess.Popen | None = None
+        self._config: str | None = None
+
+    def __enter__(self) -> str:
+        runtime = os.environ.get("XDG_RUNTIME_DIR") or None
+        with tempfile.NamedTemporaryFile(
+            "w", prefix="hai-wake-", suffix=".conf", dir=runtime, delete=False
+        ) as config:
+            config.write(cleaner_config(self.device))
+        self._config = config.name
+        try:
+            self._process = subprocess.Popen(
+                ["pipewire", "-c", self._config],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except OSError as error:
+            logger.warning("no noise suppression, recording the raw mic: %s", error)
+            return self.device
+        deadline = time.monotonic() + self.ready_s
+        while time.monotonic() < deadline and self._process.poll() is None:
+            if any(s.get("name") == CLEAN_SOURCE for s in list_sources()):
+                return CLEAN_SOURCE
+            time.sleep(0.1)
+        logger.warning("the noise suppressor did not start, recording the raw mic")
+        self.close()
+        return self.device
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._process is not None:
+            self._process.terminate()
+            self._process.wait()
+            self._process = None
+        if self._config is not None:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(self._config)
+            self._config = None
 
 
 def play_command(rate: int, latency_ms: int = DEFAULT_LATENCY_MS) -> list[str]:

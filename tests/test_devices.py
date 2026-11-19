@@ -12,8 +12,17 @@ import io
 import json
 from array import array
 
+from hai_voice import devices
 from hai_voice.audio import SAMPLE_RATE
-from hai_voice.devices import pcm16_frames, pick_source, play_command, record_command
+from hai_voice.devices import (
+    CLEAN_SOURCE,
+    CleanedSource,
+    cleaner_config,
+    pcm16_frames,
+    pick_source,
+    play_command,
+    record_command,
+)
 
 from .conftest import FIXTURES
 
@@ -112,3 +121,80 @@ def test_a_monitor_is_never_a_microphone():
 
     assert pick_source(only_monitors) is None
     assert pick_source(sources(), override=monitor) == BUILT_IN
+
+
+def test_the_cleaned_copy_is_never_chosen_as_the_mic():
+    """It is published as an `Audio/Source`; chosen, the cleaner would record itself."""
+    cleaned = {"name": CLEAN_SOURCE, "properties": {"media.class": "Audio/Source"}}
+
+    assert pick_source([cleaned]) is None
+    assert pick_source([cleaned, *sources()]) == BUILT_IN
+
+
+def test_the_cleaner_records_only_the_chosen_mic():
+    """Falling back to the default source could land on a headset and flip it to HFP."""
+    config = cleaner_config(BUILT_IN)
+
+    assert f'target.object = "{BUILT_IN}"' in config
+    assert "node.dont-fallback = true" in config
+    assert "monitor.mode = true" in config, "no extra sink among the outputs"
+    assert f'node.name = "{CLEAN_SOURCE}"' in config
+
+
+def test_a_device_name_cannot_break_out_of_the_config():
+    config = cleaner_config('evil" } ] context.exec = [ {')
+
+    assert 'target.object = "evil\\" } ] context.exec = [ {"' in config
+
+
+class _Process:
+    def __init__(self, *args, **kwargs):
+        self.terminated = False
+
+    def poll(self):
+        return None if not self.terminated else 0
+
+    def terminate(self):
+        self.terminated = True
+
+    def wait(self):
+        return 0
+
+
+def test_the_cleaned_source_is_recorded_once_it_appears(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(devices.subprocess, "Popen", _Process)
+    monkeypatch.setattr(devices, "list_sources", lambda: [{"name": CLEAN_SOURCE}])
+
+    with CleanedSource(BUILT_IN) as source:
+        assert source == CLEAN_SOURCE
+        assert len(list(tmp_path.iterdir())) == 1
+    assert list(tmp_path.iterdir()) == [], "the config file is removed"
+
+
+def test_without_pipewire_the_raw_mic_is_recorded(monkeypatch, tmp_path):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("pipewire")
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(devices.subprocess, "Popen", missing)
+
+    with CleanedSource(BUILT_IN) as source:
+        assert source == BUILT_IN
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_cleaner_that_never_appears_falls_back_and_is_stopped(monkeypatch, tmp_path):
+    started = []
+
+    def popen(*args, **kwargs):
+        started.append(_Process())
+        return started[-1]
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(devices.subprocess, "Popen", popen)
+    monkeypatch.setattr(devices, "list_sources", lambda: [])
+
+    with CleanedSource(BUILT_IN, ready_s=0.2) as source:
+        assert source == BUILT_IN
+        assert started[0].terminated
