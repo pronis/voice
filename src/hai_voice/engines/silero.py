@@ -46,10 +46,18 @@ def _torch_tensor(samples):
     return torch.tensor(samples, dtype=torch.float32)
 
 
-def load(sample_rate: int = 16_000, threshold: float = 0.5) -> SileroVAD:
-    """Download-on-first-use: the ONNX/JIT model ships inside the wheel (~2 MB)."""
+def load(sample_rate: int = 16_000, threshold: float = 0.5, min_silence_ms: int = 100) -> SileroVAD:
+    """Download-on-first-use: the ONNX/JIT model ships inside the wheel (~2 MB).
+
+    `min_silence_ms` is how long a pause must last before it ends the speech.
+    """
     from silero_vad import VADIterator, load_silero_vad
 
     model = load_silero_vad()
-    iterator = VADIterator(model, threshold=threshold, sampling_rate=sample_rate)
+    iterator = VADIterator(
+        model,
+        threshold=threshold,
+        sampling_rate=sample_rate,
+        min_silence_duration_ms=min_silence_ms,
+    )
     return SileroVAD(iterator, FRAME_SIZE_16K if sample_rate == 16_000 else 256)

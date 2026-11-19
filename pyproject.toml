@@ -46,6 +46,8 @@ live = [
   # Turns the wake phrase into the keyword spotter's BPE pieces at load
   # (engines/sherpa_kws.py), so the phrase is a flag rather than a retrained model.
   "sentencepiece>=0.2",
+  # --wake-service hands each utterance to hai-surface over its socket.
+  "websockets>=13",
   "vosk>=0.3.45",
   # Kokoro's misaki G2P loads spaCy's English pipeline by name, and a model spaCy
   # cannot find is an OSError at the first synthesis rather than at import. Named

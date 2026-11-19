@@ -110,6 +110,18 @@ Holds the microphone, waits for "hey jarvis" (`--wake` changes it), says `awake 
 
 **Leave a beat after "hey jarvis".** The spotter fires 0.35 to 0.9 s after the phrase ends, later when speech runs straight on, and nothing heard before it fires reaches the transcript. With a short pause every test utterance came through whole; spoken straight on ("hey jarvis, what time is it"), 2 of 4 test voices lost the first word or two (measured 2026-11-14, Kokoro). Locating the phrase's end from sherpa's keyword timestamps was tried and dropped: on a long stream they count from an origin sherpa moves itself.
 
+### Always on: the box's wake word
+
+```sh
+UV_PROJECT_ENVIRONMENT=.venv-live uv run python -m hai_voice --wake-service
+```
+
+What `hai-wake.service` runs, so "hey jarvis" works whether or not any page is open. It is `--dictate` with two differences: the utterance goes to hai-surface as a spoken question (`voice` frames ending in `ask: true`, which the gateway transcribes and asks in the live talk, then speaks the reply), and it follows the owner's "hey jarvis" setting in the cockpit, whose seconds of quiet end a question; off closes the microphone. Nobody speaking for those seconds after the phrase ends the wake, so a false wake does not turn the next voice in the room into a question.
+
+It records from the first microphone that is not a Bluetooth headset (`devices.pick_source`), the laptop's own before a USB one. A recording on a headset's mic makes WirePlumber switch the headset from A2DP to HFP, and whatever plays through it pauses; a stream pinned to another source never triggers that, and calls keep the switch. `--source <node.name>` (`pactl list sources short`) names another device, a headset included.
+
+`scripts/wake_service_check.py` runs the real spotter and VAD over Kokoro's "Hey Jarvis." plus a request in four voices, against a stub gateway. Measured 2026-11-19 on omarchy: each voice asked once, with the request and its quiet as the audio; "Hey Travis." asked nothing. At exactly 1.0 s of lead-in two voices miss the phrase, the spotter's known blind spot.
+
 ### In a web page: `web/`
 
 The same spotter runs in a browser, so a page (the cockpit, the guest app on a desktop, an Android phone or a phone's browser) hears "hey jarvis" on the device itself, with no Python and no audio leaving the device before the phrase (hai-os `DECISIONS.md` D.135). `web/` holds sherpa-onnx's keyword spotter built to WebAssembly with the same gigaspeech model baked in and the same score and threshold (`tests/test_web.py` holds them equal) (`sherpa-onnx-wasm-kws-main.{js,wasm,data}`, about 18 MB that each device downloads once), the worker that runs it (`wake-worker.js`) and `wake.js`, the module a page imports:

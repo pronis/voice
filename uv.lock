@@ -810,6 +810,7 @@ live = [
     { name = "soundfile" },
     { name = "torch" },
     { name = "vosk" },
+    { name = "websockets" },
 ]
 stt = [
     { name = "faster-whisper" },
@@ -839,6 +840,7 @@ live = [
     { name = "soundfile", specifier = ">=0.12" },
     { name = "torch", specifier = ">=2.0" },
     { name = "vosk", specifier = ">=0.3.45" },
+    { name = "websockets", specifier = ">=13" },
 ]
 stt = [{ name = "faster-whisper", specifier = ">=1.0" }]
 

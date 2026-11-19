@@ -131,3 +131,65 @@ def test_dictate_refuses_live_rather_than_picking_one():
     with pytest.raises(SystemExit) as exit_code:
         main(["--dictate", "--live"])
     assert exit_code.value.code == 2
+
+
+class HearsNines:
+    """A wake word heard in frames of 9s."""
+
+    def reset(self) -> None:
+        return None
+
+    def detect(self, frame) -> bool:
+        return frame[0] == 9
+
+
+class HearsTwos:
+    """A VAD that hears speech in frames of 2s: the room is quiet in frames of 1s."""
+
+    frame_size = 512
+
+    def __init__(self) -> None:
+        self.speech = 0
+
+    def reset(self) -> None:
+        self.speech = 0
+
+    def process(self, frame):
+        if frame[0] != 2:
+            return None
+        self.speech += 1
+        return {1: VadEvent.SPEECH_START, 3: VadEvent.SPEECH_END}.get(self.speech)
+
+
+class KeepsSamples:
+    def __init__(self) -> None:
+        self.heard: list[list[int]] = []
+
+    def transcribe(self, samples, rate: int) -> str:
+        self.heard.append(list(samples))
+        return "what is on today"
+
+
+def test_a_wake_nobody_speaks_after_goes_back_to_waiting_for_the_phrase():
+    """Without the give-up, a false wake turns the next voice in the room (a television)
+    into a question; the cockpit's spotter gave up after the owner's quiet seconds too."""
+    transcriber = KeepsSamples()
+    pipeline = VoicePipeline(
+        vad=HearsTwos(),
+        transcriber=transcriber,
+        chat=None,
+        synthesizer=None,
+        wake_word=HearsNines(),
+        wake_timeout_frames=5,
+    )
+    # Woken at 0, nobody speaks, a voice at 10 that is not a question, woken again at 20.
+    wake, quiet, voice = [9] * 512, [1] * 512, [2] * 512
+    frames = [wake] + [quiet] * 9 + [voice] * 5 + [quiet] * 5 + [wake] + [voice] * 9
+
+    turn = pipeline.hear(iter(frames))
+
+    assert turn.heard_speech
+    assert len(transcriber.heard) == 1
+    assert transcriber.heard[0] == [9] * 512 + [2] * 512 * 3, (
+        "the speech heard was the one after the second wake, with its lead-in"
+    )

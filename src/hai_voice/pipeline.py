@@ -62,6 +62,9 @@ class VoicePipeline:
         rate: int = SAMPLE_RATE,
         streaming_transcriber: StreamingTranscriber | None = None,
         speaker: Speaker | None = None,
+        # Frames after the wake phrase with no speech before listening for the phrase
+        # again; None waits for any voice, however late.
+        wake_timeout_frames: int | None = None,
     ) -> None:
         self.vad = vad
         self.transcriber = transcriber
@@ -71,6 +74,7 @@ class VoicePipeline:
         self.rate = rate
         self.streaming_transcriber = streaming_transcriber
         self.speaker = speaker
+        self.wake_timeout_frames = wake_timeout_frames
 
     def run_turn(self, source: Iterable[Sequence[int]]) -> Turn:
         if self.chat is None or self.synthesizer is None:
@@ -108,12 +112,14 @@ class VoicePipeline:
         awake = False
         waited = False
         lead_in: deque[Sequence[int]] = deque(maxlen=self._lead_in_frames())
+        unheard = 0
         for frame in stream:
             if not awake:
                 awake = self.wake_word.detect(frame)
                 if not awake:
                     waited = True
                     continue
+                unheard = 0
             event = self.vad.process(frame)
             if event is VadEvent.SPEECH_START:
                 capturing = True
@@ -134,6 +140,14 @@ class VoicePipeline:
                     turn.partial_transcript = partial
             else:
                 lead_in.append(frame)
+                unheard += 1
+                if self.wake_timeout_frames is not None and unheard > self.wake_timeout_frames:
+                    # A false wake must not turn the next voice in the room into a question.
+                    awake = False
+                    self.vad.reset()
+                    self.wake_word.reset()
+                    lead_in.clear()
+                    continue
             if event is VadEvent.SPEECH_END and capturing:
                 break
         tail = self._close_utterance()

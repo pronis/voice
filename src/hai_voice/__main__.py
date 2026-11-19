@@ -33,12 +33,18 @@ loads the batch one, so no gateway and no TTS are needed here either.
 for the wake phrase ("hey jarvis" unless `--wake` names another), transcribes the
 one utterance that follows and prints it as a JSON line, then waits again. No
 gateway and no TTS; the wake word is sherpa-onnx's keyword spotter.
+
+`python -m hai_voice --wake-service` is the seventh: `--dictate` run as the box's
+always-on wake word (`hai-wake.service`). It records from a microphone that is not a
+Bluetooth headset, follows the owner's hai-surface setting, and hands each utterance
+to hai-surface as a spoken question (`wake_service.py`).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
 import queue
 import signal
 import sys
@@ -56,6 +62,7 @@ from .engines.sherpa_onnx import load as load_streaming_transcriber
 from .engines.whisper import load as load_transcriber
 from .gateway import DEFAULT_BASE_URL
 from .session import announce_partials, run_session
+from .wake_service import serve
 
 # 1024 samples = 64 ms at 16 kHz: small enough that a partial shows up quickly,
 # large enough not to turn every read() into its own syscall.
@@ -107,6 +114,20 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--wake-service",
+        action="store_true",
+        help=(
+            "the always-on wake word: each utterance after the phrase goes to hai-surface "
+            "as a spoken question; on and off with its setting (opens audio hardware)"
+        ),
+    )
+    parser.add_argument(
+        "--source",
+        metavar="NODE",
+        default=None,
+        help="--wake-service: record from this PipeWire source, Bluetooth included",
+    )
+    parser.add_argument(
         "--wake",
         metavar="PHRASE",
         default=None,
@@ -143,6 +164,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.live or args.input or args.output:
             parser.error("--speak reads text off stdin; it takes no file and not --live")
         return run_speak(args)
+
+    if args.wake_service:
+        if args.live or args.dictate or args.input or args.output:
+            parser.error("--wake-service holds the microphone; it takes no file and no other mode")
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+        return serve(args.wake or DEFAULT_PHRASE, args.wake_threshold, args.source)
 
     if args.dictate:
         if args.live or args.input or args.output:
