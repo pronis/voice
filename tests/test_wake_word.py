@@ -174,6 +174,7 @@ def test_a_wake_nobody_speaks_after_goes_back_to_waiting_for_the_phrase():
     """Without the give-up, a false wake turns the next voice in the room (a television)
     into a question; the cockpit's spotter gave up after the owner's quiet seconds too."""
     transcriber = KeepsSamples()
+    woken: list[bool] = []
     pipeline = VoicePipeline(
         vad=HearsTwos(),
         transcriber=transcriber,
@@ -181,6 +182,7 @@ def test_a_wake_nobody_speaks_after_goes_back_to_waiting_for_the_phrase():
         synthesizer=None,
         wake_word=HearsNines(),
         wake_timeout_frames=5,
+        on_wake=woken.append,
     )
     # Woken at 0, nobody speaks, a voice at 10 that is not a question, woken again at 20.
     wake, quiet, voice = [9] * 512, [1] * 512, [2] * 512
@@ -193,3 +195,4 @@ def test_a_wake_nobody_speaks_after_goes_back_to_waiting_for_the_phrase():
     assert transcriber.heard[0] == [9] * 512 + [2] * 512 * 3, (
         "the speech heard was the one after the second wake, with its lead-in"
     )
+    assert woken == [True, False, True], "listening shown at each wake, cleared at the give-up"

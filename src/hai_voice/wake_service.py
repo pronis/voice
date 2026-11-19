@@ -12,8 +12,9 @@ The contract with hai-surface, which this reaches over its socket and never impo
 - the owner's quiet seconds are the `wake` key of its settings file
   (`$XDG_STATE_HOME/hai/surface/model.json`, written atomically by `wake.set`);
   "" or "0" is off, and off closes the microphone;
-- the utterance goes out as its `voice` frames, the `end` carrying `ask: true`, so the
-  gateway transcribes it and asks it in the live talk; the reply is its to speak;
+- the utterance goes out as its `voice` frames, the first (empty) the moment the phrase
+  fires and the rest as they are heard, the `end` carrying `ask: true`, so the gateway
+  transcribes it and asks it in the live talk; the reply is its to speak;
 - it signs in with the cockpit's token, as the global hotkey (`--voice-toggle`) does.
 """
 
@@ -89,23 +90,51 @@ def until_changed(
 
 
 class GatewayAsk:
-    """The pipeline's `Transcriber`, answered by hai-surface: the utterance goes to the
-    gateway as one spoken question, and its transcript comes back.
+    """The pipeline's live and batch transcriber, answered by hai-surface: one spoken
+    question per wake, its transcript back.
 
-    `connect` opens a fresh socket per utterance (`websockets.sync.client.connect` in
-    service); the turn it starts outlives the socket.
+    The socket opens when the phrase fires (`woke`), so every page and the orb show
+    listening while the owner speaks, and each heard frame goes out as it is captured,
+    so the gateway's streaming transcriber is done when the owner is. `transcribe` only ends the
+    utterance. A wake nobody spoke after is dropped by closing the socket, which the
+    gateway takes as a recording abandoned. The turn it starts outlives the socket.
     """
 
-    def __init__(self, connect: Callable) -> None:
+    def __init__(self, connect: Callable, rate: int = SAMPLE_RATE) -> None:
         self.connect = connect
+        self.rate = rate
+        self.ws = None
+
+    def woke(self, awake: bool) -> None:
+        self.close()
+        if awake:
+            self.ws = self.connect()
+            self._send(b"")  # opens the utterance at the phrase, not at the first word
+
+    def accept_frame(self, frame: Sequence[int]) -> None:
+        if self.ws is not None:
+            self._send(array("h", frame).tobytes())
+
+    def reset(self) -> None:
+        """Nothing to forget: each wake opens its own utterance."""
+
+    def finish(self) -> None:
+        """The partials are the gateway's to show, not the pipeline's."""
+
+    def close(self) -> None:
+        ws, self.ws = self.ws, None
+        if ws is not None:
+            ws.close()
 
     def transcribe(self, samples: Sequence[int], rate: int) -> str:
-        pcm = array("h", samples).tobytes()
-        step = CHUNK * 2
-        with self.connect() as ws:
-            for start in range(0, len(pcm), step):
-                chunk = base64.b64encode(pcm[start : start + step]).decode()
-                ws.send(json.dumps({"type": "voice", "rate": rate, "chunk": chunk}))
+        if self.ws is None:
+            # Not opened by a wake: the whole utterance goes now.
+            self.ws = self.connect()
+            pcm = array("h", samples).tobytes()
+            for start in range(0, len(pcm), CHUNK * 2):
+                self._send(pcm[start : start + CHUNK * 2])
+        ws, self.ws = self.ws, None
+        with ws:
             ws.send(json.dumps({"type": "voice", "end": True, "ask": True}))
             deadline = time.monotonic() + TRANSCRIPT_TIMEOUT_S
             while (left := deadline - time.monotonic()) > 0:
@@ -119,6 +148,10 @@ class GatewayAsk:
                     logger.warning("the gateway refused the question: %s", event.get("value"))
                     return ""
         raise TimeoutError(f"no transcript within {TRANSCRIPT_TIMEOUT_S}s")
+
+    def _send(self, pcm: bytes) -> None:
+        chunk = base64.b64encode(pcm).decode()
+        self.ws.send(json.dumps({"type": "voice", "rate": self.rate, "chunk": chunk}))
 
 
 def serve(phrase: str, threshold: float, source_override: str | None = None) -> int:
@@ -154,7 +187,9 @@ def serve(phrase: str, threshold: float, source_override: str | None = None) -> 
             chat=None,
             synthesizer=None,
             wake_word=spotter,
+            streaming_transcriber=ask,
             wake_timeout_frames=quiet * SAMPLE_RATE // vad.frame_size,
+            on_wake=ask.woke,
         )
         logger.info("listening for %r on %s, %ds of quiet ends a question", phrase, device, quiet)
         # shortcut: the device is chosen when the microphone opens, so a mic plugged in
@@ -172,3 +207,5 @@ def serve(phrase: str, threshold: float, source_override: str | None = None) -> 
         except (OSError, TimeoutError, WebSocketException) as error:
             # The gateway is down or did not answer: this question is lost, the next is not.
             logger.warning("could not ask hai-surface: %s", error)
+        finally:
+            ask.close()  # a setting change mid-wake leaves no utterance open

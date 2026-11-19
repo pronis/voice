@@ -49,13 +49,17 @@ class FakeSocket:
 
     def __init__(self, *answers: dict) -> None:
         self.sent: list[dict] = []
+        self.closed = False
         self.answers = [json.dumps(answer) for answer in answers]
 
     def __enter__(self):
         return self
 
     def __exit__(self, *exc) -> None:
-        return None
+        self.close()
+
+    def close(self) -> None:
+        self.closed = True
 
     def send(self, text: str) -> None:
         self.sent.append(json.loads(text))
@@ -84,3 +88,34 @@ def test_a_refused_question_is_nothing_heard():
     socket = FakeSocket({"type": "CUSTOM", "name": "refused", "value": {"type": "chat"}})
 
     assert GatewayAsk(lambda: socket).transcribe([0] * 10, 16_000) == ""
+
+
+def test_a_wake_opens_the_question_at_once_and_streams_what_is_heard():
+    """Pages show listening from the first frame the gateway gets: sent at the phrase,
+    not once the owner has finished speaking."""
+    transcript = {"type": "CUSTOM", "name": "voice.transcript", "value": {"text": "what time"}}
+    socket = FakeSocket(transcript)
+    ask = GatewayAsk(lambda: socket)
+
+    ask.woke(True)
+    assert socket.sent == [{"type": "voice", "rate": 16_000, "chunk": ""}]
+    ask.accept_frame([1, 2])
+    ask.accept_frame([3])
+    assert ask.transcribe([9] * 100, 16_000) == "what time"
+
+    *chunks, end = socket.sent
+    assert end == {"type": "voice", "end": True, "ask": True}
+    pcm = b"".join(base64.b64decode(c["chunk"]) for c in chunks)
+    assert list(array("h", pcm)) == [1, 2, 3], "the streamed frames, not the batch again"
+    assert socket.closed
+
+
+def test_a_wake_nobody_spoke_after_closes_without_asking():
+    socket = FakeSocket()
+    ask = GatewayAsk(lambda: socket)
+
+    ask.woke(True)
+    ask.woke(False)
+
+    assert socket.closed
+    assert not [m for m in socket.sent if m.get("end")]

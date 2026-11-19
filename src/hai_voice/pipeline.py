@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
 from .audio import SAMPLE_RATE, empty_pcm16, resample
@@ -65,6 +65,9 @@ class VoicePipeline:
         # Frames after the wake phrase with no speech before listening for the phrase
         # again; None waits for any voice, however late.
         wake_timeout_frames: int | None = None,
+        # Called with True the moment the phrase fires and with False when that wake
+        # ends with nobody speaking, so whoever shows listening shows it while it is.
+        on_wake: Callable[[bool], None] | None = None,
     ) -> None:
         self.vad = vad
         self.transcriber = transcriber
@@ -75,6 +78,7 @@ class VoicePipeline:
         self.streaming_transcriber = streaming_transcriber
         self.speaker = speaker
         self.wake_timeout_frames = wake_timeout_frames
+        self.on_wake = on_wake
 
     def run_turn(self, source: Iterable[Sequence[int]]) -> Turn:
         if self.chat is None or self.synthesizer is None:
@@ -120,6 +124,8 @@ class VoicePipeline:
                     waited = True
                     continue
                 unheard = 0
+                if self.on_wake is not None:
+                    self.on_wake(True)
             event = self.vad.process(frame)
             if event is VadEvent.SPEECH_START:
                 capturing = True
@@ -144,12 +150,16 @@ class VoicePipeline:
                 if self.wake_timeout_frames is not None and unheard > self.wake_timeout_frames:
                     # A false wake must not turn the next voice in the room into a question.
                     awake = False
+                    if self.on_wake is not None:
+                        self.on_wake(False)
                     self.vad.reset()
                     self.wake_word.reset()
                     lead_in.clear()
                     continue
             if event is VadEvent.SPEECH_END and capturing:
                 break
+        if awake and not capturing and self.on_wake is not None:
+            self.on_wake(False)  # the stream ended before anyone spoke
         tail = self._close_utterance()
         if tail is not None:
             turn.partial_transcript = tail
