@@ -13,7 +13,8 @@ The contract with hai-surface, which this reaches over its socket and never impo
   (`$XDG_STATE_HOME/hai/surface/model.json`, written atomically by `wake.set`);
   "" or "0" is off, and off closes the microphone;
 - the utterance goes out as its `voice` frames, the first (empty) the moment the phrase
-  fires and the rest as they are heard, the `end` carrying `ask: true`, so the gateway
+  fires and the rest as they are heard, the first carrying `wake: true` so the owner's
+  pages show the words as they grow, the `end` carrying `ask: true`, so the gateway
   transcribes it and asks it in the live talk; the reply is its to speak;
 - it signs in with the cockpit's token, as the global hotkey (`--voice-toggle`) does.
 """
@@ -109,7 +110,9 @@ class GatewayAsk:
         self.close()
         if awake:
             self.ws = self.connect()
-            self._send(b"")  # opens the utterance at the phrase, not at the first word
+            # Opens the utterance at the phrase, not at the first word; `wake` has the
+            # gateway show its partials in the owner's pages, as this has no box of its own.
+            self._send(b"", wake=True)
 
     def accept_frame(self, frame: Sequence[int]) -> None:
         if self.ws is not None:
@@ -149,9 +152,9 @@ class GatewayAsk:
                     return ""
         raise TimeoutError(f"no transcript within {TRANSCRIPT_TIMEOUT_S}s")
 
-    def _send(self, pcm: bytes) -> None:
+    def _send(self, pcm: bytes, **extra) -> None:
         chunk = base64.b64encode(pcm).decode()
-        self.ws.send(json.dumps({"type": "voice", "rate": self.rate, "chunk": chunk}))
+        self.ws.send(json.dumps({"type": "voice", "rate": self.rate, "chunk": chunk, **extra}))
 
 
 def serve(phrase: str, threshold: float, source_override: str | None = None) -> int:

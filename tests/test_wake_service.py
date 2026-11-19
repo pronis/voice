@@ -98,7 +98,7 @@ def test_a_wake_opens_the_question_at_once_and_streams_what_is_heard():
     ask = GatewayAsk(lambda: socket)
 
     ask.woke(True)
-    assert socket.sent == [{"type": "voice", "rate": 16_000, "chunk": ""}]
+    assert socket.sent == [{"type": "voice", "rate": 16_000, "chunk": "", "wake": True}]
     ask.accept_frame([1, 2])
     ask.accept_frame([3])
     assert ask.transcribe([9] * 100, 16_000) == "what time"
