@@ -31,6 +31,8 @@ live = [
   # is named anyway because engines/silero.py imports it directly.
   "silero-vad>=5.1",
   "torch>=2.0",
+  # silero-vad's own dependency, named so [tool.uv.sources] gives it the CPU build too.
+  "torchaudio",
   "kokoro>=0.9",
   "faster-whisper>=1.0",
   "onnx-asr[cpu]>=0.6",
@@ -65,6 +67,19 @@ gpu = [
     "nvidia-cudnn-cu12>=9,<10",
     "nvidia-cublas-cu12>=12,<13",
 ]
+
+# torch's CPU build, on every box: nothing in the live group runs on a GPU (Kokoro is pinned
+# to the CPU, Silero runs there), and PyPI's default Linux wheel pulls about 3 GB of CUDA
+# libraries the box never loads. The GPU worker's own CUDA wheels are the `gpu` group's.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+# torchaudio is built against one torch: from the same index, or it will not load.
+torchaudio = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 line-length = 100

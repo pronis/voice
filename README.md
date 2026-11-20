@@ -24,13 +24,13 @@ A live session (`src/hai_voice/session.py`) is that loop run repeatedly over one
 ## Run one turn
 
 ```sh
-uv sync --group live        # ~6 GB of wheels; weights follow on first use
+uv sync --group live        # ~1.7 GB of wheels with stt (CPU torch); weights follow on first use
 uv run python -m hai_voice question.wav answer.wav --gateway http://127.0.0.1:8000
 ```
 
 `live` is a non-default dependency group, so a plain `uv sync` — and the gate — install none of it.
 
-`stt` is the smaller half: faster-whisper alone, about 420 MB rather than six gigabytes, for a caller that wants `--transcribe` and nothing else. That is what hai-surface's dock microphone spawns, so a box that only listens does not have to carry a synthesizer. Both groups go into the same environment:
+`stt` is the smaller half: faster-whisper alone, about 420 MB rather than 1.7 GB, for a caller that wants `--transcribe` and nothing else. That is what hai-surface's dock microphone spawns, so a box that only listens does not have to carry a synthesizer. Both groups go into the same environment:
 
 ```sh
 UV_PROJECT_ENVIRONMENT=.venv-live uv sync --group live --group stt
@@ -38,11 +38,13 @@ UV_PROJECT_ENVIRONMENT=.venv-live uv sync --group live --group stt
 
 `.venv-live` rather than `.venv`, because `uv sync` prunes whatever the groups it was given do not name — a gate run against the default environment would quietly uninstall the engines from under a working microphone.
 
+In HAI OS this environment is optional: the cockpit's setup card offers it as the Voice companion, which runs the sync above, and `install.sh` keeps it current only on a box that has it or ticked it.
+
 Input is 16-bit mono 16 kHz WAV. The engines are **not** runtime dependencies: every heavy import lives inside an `engines/*.load()`, so the package, its tests and the gate run on a machine that has none of them installed. CPU-only throughout — nothing here asks for a GPU.
 
 Weights, all user-local, downloaded on first use: Silero VAD ships in its wheel (~2 MB), faster-whisper `distil-small.en` 321 MB to the HuggingFace cache, Kokoro-82M 313 MB. `scripts/fetch_models.py` fetches ahead of first use instead, 1.7 GB in one run: Parakeet 640 MB, `distil-small.en` 321 MB, and the three streaming candidates it measures but does not ship — sherpa-onnx Nemotron 632 MB, sherpa-onnx Zipformer 70 MB, Vosk 68 MB into `~/.cache/vosk`.
 
-Every size on this page is `du -sh` on a real install, measured 2026-09-16: 31 MB for a plain `uv sync`, 420 MB with `stt`, 6.0 GB with `live`, 6.1 GB with both.
+Every size on this page is `du -sh` on a real install, measured 2026-09-16: 31 MB for a plain `uv sync`, 420 MB with `stt`. `live` with `stt` is 1.7 GB since torch and torchaudio come from PyTorch's CPU index (`[tool.uv.sources]`, measured on a fresh environment 2026-11-20); with PyPI's CUDA build it was 6.1 GB, for a GPU nothing in `live` uses. An environment synced before that change keeps the CUDA wheels it has (`--inexact`); deleting `.venv-live` and syncing again frees them.
 
 ## Run a live session
 
