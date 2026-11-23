@@ -146,6 +146,27 @@ def test_the_echo_reference_is_never_a_bluetooth_output():
     assert pick_reference([s for s in sinks() if s["name"] != SPEAKER]) is None
 
 
+def test_a_virtual_node_is_never_chosen_on_its_own():
+    """An EasyEffects or combined sink, or a filtered mic, has no `device.api` and plays to
+    or records from whatever it follows, a headset included; a desktop's hardware carries
+    no `internal` form factor to sort it first."""
+    virtual = [
+        {"name": "easyeffects_sink", "properties": {"media.class": "Audio/Sink"}},
+        {"name": "easyeffects_source", "properties": {"media.class": "Audio/Source"}},
+    ]
+    usb = [
+        {"name": "alsa_output.usb-dac", "properties": {"media.class": "Audio/Sink",
+                                                      "device.api": "alsa"}},
+        {"name": "alsa_input.usb-mic", "properties": {"media.class": "Audio/Source",
+                                                     "device.api": "alsa"}},
+    ]
+
+    assert pick_reference([*virtual, *usb]) == "alsa_output.usb-dac"
+    assert pick_source([*virtual, *usb]) == "alsa_input.usb-mic"
+    assert pick_reference(virtual) is None and pick_source(virtual) is None
+    assert pick_source(virtual, override="easyeffects_source") == "easyeffects_source"
+
+
 def test_the_cleaner_references_only_the_chosen_output():
     config = cleaner_config(BUILT_IN, SPEAKER)
 

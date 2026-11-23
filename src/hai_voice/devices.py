@@ -75,8 +75,12 @@ def list_sources(kind: str = "sources") -> list[dict]:
 
 
 def _wired_first(nodes: list[dict]) -> str | None:
-    """The first node that is not Bluetooth, the laptop's own before a USB one."""
-    wired = [n for n in nodes if n["properties"].get("device.api") != "bluez5"]
+    """The first hardware node that is not Bluetooth, the laptop's own before a USB one.
+
+    A virtual node (EasyEffects, a combined sink, a noise filter) has no `device.api` and
+    passes audio to or from whatever it follows, a headset included.
+    """
+    wired = [n for n in nodes if n["properties"].get("device.api") not in (None, "bluez5")]
     wired.sort(key=lambda n: n["properties"].get("device.form_factor") != "internal")
     return wired[0]["name"] if wired else None
 
