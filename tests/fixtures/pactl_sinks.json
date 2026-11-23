@@ -1,0 +1,24 @@
+[
+  {
+    "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+    "description": "Built-in Audio Analog Stereo",
+    "properties": {
+      "media.class": "Audio/Sink",
+      "device.api": "alsa",
+      "device.form_factor": "internal",
+      "node.name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+      "device.description": "Built-in Audio"
+    }
+  },
+  {
+    "name": "bluez_output.00_11_22_33_44_55.1",
+    "description": "Headset",
+    "properties": {
+      "media.class": "Audio/Sink",
+      "device.api": "bluez5",
+      "device.form_factor": "headset",
+      "node.name": "bluez_output.00_11_22_33_44_55.1",
+      "device.description": "Headset"
+    }
+  }
+]

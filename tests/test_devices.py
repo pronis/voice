@@ -19,6 +19,7 @@ from hai_voice.devices import (
     CleanedSource,
     cleaner_config,
     pcm16_frames,
+    pick_reference,
     pick_source,
     play_command,
     record_command,
@@ -28,11 +29,17 @@ from .conftest import FIXTURES
 
 BUILT_IN = "alsa_input.pci-0000_00_1f.3.analog-stereo"
 HEADSET = "bluez_input.00:11:22:33:44:55"
+SPEAKER = "alsa_output.pci-0000_00_1f.3.analog-stereo"
 
 
 def sources() -> list[dict]:
     """`pactl -f json list sources` on a laptop with a Bluetooth headset in HFP."""
     return json.loads((FIXTURES / "pactl_sources.json").read_text())
+
+
+def sinks() -> list[dict]:
+    """`pactl -f json list sinks` on omarchy with a Bluetooth headset connected (2026-11-23)."""
+    return json.loads((FIXTURES / "pactl_sinks.json").read_text())
 
 
 def raw(samples: list[int]) -> io.BytesIO:
@@ -131,9 +138,36 @@ def test_the_cleaned_copy_is_never_chosen_as_the_mic():
     assert pick_source([cleaned, *sources()]) == BUILT_IN
 
 
+def test_the_echo_reference_is_never_a_bluetooth_output():
+    """A monitor on a headset holds an A2DP stream open, and a multipoint headset then
+    stops what the owner's phone plays."""
+    assert len(sinks()) == 2 and any("bluez" in s["name"] for s in sinks())
+    assert pick_reference(sinks()) == SPEAKER
+    assert pick_reference([s for s in sinks() if s["name"] != SPEAKER]) is None
+
+
+def test_the_cleaner_references_only_the_chosen_output():
+    config = cleaner_config(BUILT_IN, SPEAKER)
+
+    reference = config.split("sink.props")[1].split("}")[0]
+    assert f'target.object = "{SPEAKER}"' in reference
+    assert "node.dont-fallback = true" in reference
+    assert "node.dont-reconnect = true" in reference
+
+
+def test_without_a_wired_output_the_raw_mic_is_recorded(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(devices.subprocess, "Popen", _Process)
+    monkeypatch.setattr(devices, "list_sources", lambda kind="sources": [])
+
+    with CleanedSource(BUILT_IN) as source:
+        assert source == BUILT_IN
+    assert list(tmp_path.iterdir()) == [], "no cleaner started"
+
+
 def test_the_cleaner_records_only_the_chosen_mic():
     """Falling back to the default source could land on a headset and flip it to HFP."""
-    config = cleaner_config(BUILT_IN)
+    config = cleaner_config(BUILT_IN, SPEAKER)
 
     assert f'target.object = "{BUILT_IN}"' in config
     assert "node.dont-fallback = true" in config
@@ -142,7 +176,7 @@ def test_the_cleaner_records_only_the_chosen_mic():
 
 
 def test_a_device_name_cannot_break_out_of_the_config():
-    config = cleaner_config('evil" } ] context.exec = [ {')
+    config = cleaner_config('evil" } ] context.exec = [ {', SPEAKER)
 
     assert 'target.object = "evil\\" } ] context.exec = [ {"' in config
 
@@ -164,7 +198,10 @@ class _Process:
 def test_the_cleaned_source_is_recorded_once_it_appears(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(devices.subprocess, "Popen", _Process)
-    monkeypatch.setattr(devices, "list_sources", lambda: [{"name": CLEAN_SOURCE}])
+    cleaned = [{"name": CLEAN_SOURCE}]
+    monkeypatch.setattr(
+        devices, "list_sources", lambda kind="sources": sinks() if kind == "sinks" else cleaned
+    )
 
     with CleanedSource(BUILT_IN) as source:
         assert source == CLEAN_SOURCE
@@ -178,6 +215,7 @@ def test_without_pipewire_the_raw_mic_is_recorded(monkeypatch, tmp_path):
 
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(devices.subprocess, "Popen", missing)
+    monkeypatch.setattr(devices, "list_sources", lambda kind="sources": sinks())
 
     with CleanedSource(BUILT_IN) as source:
         assert source == BUILT_IN
@@ -193,7 +231,9 @@ def test_a_cleaner_that_never_appears_falls_back_and_is_stopped(monkeypatch, tmp
 
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(devices.subprocess, "Popen", popen)
-    monkeypatch.setattr(devices, "list_sources", lambda: [])
+    monkeypatch.setattr(
+        devices, "list_sources", lambda kind="sources": sinks() if kind == "sinks" else []
+    )
 
     with CleanedSource(BUILT_IN, ready_s=0.2) as source:
         assert source == BUILT_IN

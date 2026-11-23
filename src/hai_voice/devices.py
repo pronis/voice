@@ -63,15 +63,22 @@ def record_command(
     return [*command, f"--device={device}"] if device else command
 
 
-def list_sources() -> list[dict]:
-    """`pactl -f json list sources`; empty when `pactl` is missing or fails."""
+def list_sources(kind: str = "sources") -> list[dict]:
+    """`pactl -f json list <kind>`; empty when `pactl` is missing or fails."""
     try:
         done = subprocess.run(
-            ["pactl", "-f", "json", "list", "sources"], capture_output=True, text=True, timeout=5
+            ["pactl", "-f", "json", "list", kind], capture_output=True, text=True, timeout=5
         )
         return json.loads(done.stdout) if done.returncode == 0 else []
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
         return []
+
+
+def _wired_first(nodes: list[dict]) -> str | None:
+    """The first node that is not Bluetooth, the laptop's own before a USB one."""
+    wired = [n for n in nodes if n["properties"].get("device.api") != "bluez5"]
+    wired.sort(key=lambda n: n["properties"].get("device.form_factor") != "internal")
+    return wired[0]["name"] if wired else None
 
 
 def pick_source(sources: list[dict], override: str | None = None) -> str | None:
@@ -86,10 +93,19 @@ def pick_source(sources: list[dict], override: str | None = None) -> str | None:
             and s.get("name") != CLEAN_SOURCE]
     if override in {s["name"] for s in mics}:
         return override
-    wired = [s for s in mics if s["properties"].get("device.api") != "bluez5"]
     # The laptop's own mic first: a USB device plugged in for a call is not the room.
-    wired.sort(key=lambda s: s["properties"].get("device.form_factor") != "internal")
-    return wired[0]["name"] if wired else None
+    return _wired_first(mics)
+
+
+def pick_reference(sinks: list[dict]) -> str | None:
+    """The output whose monitor is the echo reference, by node name: never a Bluetooth one.
+
+    A monitor stream keeps its sink running, so one on a headset holds an A2DP stream of
+    silence open to it for as long as the listener runs; a multipoint headset then gives
+    the laptop the audio and stops what the owner's phone plays (2026-11-23, omarchy).
+    """
+    outputs = [s for s in sinks if s.get("properties", {}).get("media.class") == "Audio/Sink"]
+    return _wired_first(outputs)
 
 
 #: The cleaned copy of the chosen mic that `CleanedSource` publishes.
@@ -98,21 +114,23 @@ CLEAN_SOURCE = "hai_wake_clean"
 CLEAN_READY_S = 5.0
 
 
-def cleaner_config(device: str) -> str:
+def cleaner_config(device: str, reference: str) -> str:
     """A `pipewire -c` config running WebRTC's noise suppression, gain control and echo
-    cancellation on `device`, published as `CLEAN_SOURCE`.
+    cancellation on `device` against `reference`'s monitor, published as `CLEAN_SOURCE`.
 
     The page spotter this replaced got all three from the browser (`getUserMedia`'s
     defaults); raw `parec` gets none. Measured 2026-11-19 on omarchy: the internal
     mic's floor drops from RMS 329 to 33, and a synthetic "hey jarvis" at mic level
     on that floor fired 9 times in 24 cleaned against 3 raw.
 
-    `monitor.mode` takes the echo reference from the default sink's monitor instead of
-    creating a sink, so nothing new appears among the outputs and the box's own voice
-    is cancelled whatever it plays through. The capture never falls back to the default
-    source: that could be a headset, the switch to HFP `pick_source` exists to avoid.
+    `monitor.mode` takes the echo reference from a sink's monitor instead of creating a
+    sink, so nothing new appears among the outputs. Neither stream follows the default:
+    the capture could land on a headset's mic (the switch to HFP `pick_source` avoids),
+    the reference on a headset's output (the held stream `pick_reference` avoids). A
+    voice played through a headset leaves no echo in the room to cancel.
     """
     target = json.dumps(device)
+    sink = json.dumps(reference)
     return f"""context.modules = [
   {{ name = libpipewire-module-protocol-native }}
   {{ name = libpipewire-module-client-node }}
@@ -132,6 +150,12 @@ def cleaner_config(device: str) -> str:
         node.dont-fallback = true
         node.dont-reconnect = true
       }}
+      sink.props = {{
+        node.name = "hai_wake_reference"
+        target.object = {sink}
+        node.dont-fallback = true
+        node.dont-reconnect = true
+      }}
       source.props = {{
         node.name = "{CLEAN_SOURCE}"
         node.description = "HAI OS wake word (cleaned)"
@@ -146,8 +170,8 @@ def cleaner_config(device: str) -> str:
 
 class CleanedSource:
     """`device` through `cleaner_config`, for as long as the `with` block runs; entering
-    gives the node name to record from. The raw `device` when the cleaner cannot start,
-    since a box with no WebRTC module still hears, only less well."""
+    gives the node name to record from. The raw `device` when the cleaner cannot start
+    or has no wired output to reference, since the raw mic still hears, only less well."""
 
     def __init__(self, device: str, ready_s: float = CLEAN_READY_S) -> None:
         self.device = device
@@ -156,11 +180,15 @@ class CleanedSource:
         self._config: str | None = None
 
     def __enter__(self) -> str:
+        reference = pick_reference(list_sources("sinks"))
+        if reference is None:
+            logger.warning("no wired output for the echo reference, recording the raw mic")
+            return self.device
         runtime = os.environ.get("XDG_RUNTIME_DIR") or None
         with tempfile.NamedTemporaryFile(
             "w", prefix="hai-wake-", suffix=".conf", dir=runtime, delete=False
         ) as config:
-            config.write(cleaner_config(self.device))
+            config.write(cleaner_config(self.device, reference))
         self._config = config.name
         try:
             self._process = subprocess.Popen(
