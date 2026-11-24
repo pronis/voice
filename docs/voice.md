@@ -10,6 +10,8 @@ The addon needs the Voice companion, a set of speech programs that run on this c
 
 In the Talk panel, open the "hey jarvis" choice and pick a number of quiet seconds: 2, 3, 4, 6 or 8. Say "hey jarvis", pause a moment, then ask your question. When you have been quiet for the chosen number of seconds, the question is sent as a voice turn in the live talk and the reply is spoken, from the avatar window if no page is open. While it records, every open page shows Listening. If you say nothing after the phrase for that many seconds, it goes back to waiting for the phrase. If nothing seems to listen, say the phrase again, because on a real microphone it can miss.
 
+To use other words than "hey jarvis", click the pen beside the choice, type one to five English words, and press Enter (Escape cancels; an empty field goes back to "hey jarvis"). The choice then shows your words, and the service listens for them within a couple of seconds. Any English words work, with no training, but two or three words that rarely come up together in conversation are heard more reliably and set it off by mistake less often than one short word.
+
 The choice is kept for this box and survives a restart. Choosing off stops the listening.
 
 ## What it stores and where it stays

@@ -131,8 +131,9 @@ def main(argv: list[str] | None = None) -> int:
         "--wake",
         metavar="PHRASE",
         default=None,
-        help=f"--dictate/--live: the wake phrase (--dictate default {DEFAULT_PHRASE!r}; "
-        "--live default none, answers every voice)",
+        help=f"--dictate/--live/--wake-service: the wake phrase (--dictate default "
+        f"{DEFAULT_PHRASE!r}; --live default none, answers every voice; --wake-service "
+        "default the cockpit's setting)",
     )
     parser.add_argument(
         "--wake-threshold",
@@ -169,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.live or args.dictate or args.input or args.output:
             parser.error("--wake-service holds the microphone; it takes no file and no other mode")
         logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-        return serve(args.wake or DEFAULT_PHRASE, args.wake_threshold, args.source)
+        return serve(args.wake, args.wake_threshold, args.source)
 
     if args.dictate:
         if args.live or args.input or args.output:

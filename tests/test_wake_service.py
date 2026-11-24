@@ -9,7 +9,8 @@ from array import array
 
 import pytest
 
-from hai_voice.wake_service import CHUNK, GatewayAsk, quiet_seconds, until_changed
+from hai_voice.engines.sherpa_kws import DEFAULT_PHRASE
+from hai_voice.wake_service import CHUNK, GatewayAsk, quiet_seconds, until_changed, wake_phrase
 
 
 def test_the_quiet_seconds_are_the_owners_wake_setting(tmp_path):
@@ -21,11 +22,23 @@ def test_the_quiet_seconds_are_the_owners_wake_setting(tmp_path):
     assert quiet_seconds(settings) == 0
 
 
+def test_the_phrase_is_the_owners_setting_or_hey_jarvis(tmp_path):
+    settings = tmp_path / "model.json"
+    assert wake_phrase(settings) == DEFAULT_PHRASE == "hey jarvis", "never set"
+    settings.write_text(json.dumps({"wake": "4", "wake_phrase": "ok computer"}))
+    assert wake_phrase(settings) == "ok computer"
+    for unset in ("", "   ", None, 3):
+        settings.write_text(json.dumps({"wake_phrase": unset}))
+        assert wake_phrase(settings) == DEFAULT_PHRASE, unset
+
+
 def test_a_corrupt_settings_file_is_loud_not_off(tmp_path):
     settings = tmp_path / "model.json"
     settings.write_text("{not json")
     with pytest.raises(ValueError):
         quiet_seconds(settings)
+    with pytest.raises(ValueError):
+        wake_phrase(settings)
 
 
 def test_the_frames_stop_when_the_owner_changes_the_setting(tmp_path):

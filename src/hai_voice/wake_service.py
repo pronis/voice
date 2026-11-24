@@ -12,6 +12,8 @@ The contract with hai-surface, which this reaches over its socket and never impo
 - the owner's quiet seconds are the `wake` key of its settings file
   (`$XDG_STATE_HOME/hai/surface/model.json`, written atomically by `wake.set`);
   "" or "0" is off, and off closes the microphone;
+- the phrase is its `wake_phrase` key, "" (or absent) for `DEFAULT_PHRASE`; a change
+  rebuilds the spotter at the next look, no restart;
 - the utterance goes out as its `voice` frames, the first (empty) the moment the phrase
   fires and the rest as they are heard, the first carrying `wake: true` so the owner's
   pages show the words as they grow, the `end` carrying `ask: true`, so the gateway
@@ -48,17 +50,30 @@ def settings_file() -> pathlib.Path:
     return base / "hai" / "surface" / "model.json"
 
 
-def quiet_seconds(path: pathlib.Path) -> int:
-    """The owner's quiet seconds, 0 when the wake word is off or was never set.
+def _settings(path: pathlib.Path) -> dict:
+    """The settings object, {} when there is none yet.
 
     A file that is there and unreadable raises: read as off, a corrupt settings file
     would silently deafen the box.
     """
     try:
-        pick = json.loads(path.read_text(encoding="utf-8")).get("wake", "")
+        return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return 0
+        return {}
+
+
+def quiet_seconds(path: pathlib.Path) -> int:
+    """The owner's quiet seconds, 0 when the wake word is off or was never set."""
+    pick = _settings(path).get("wake", "")
     return int(pick) if isinstance(pick, str) and pick.isdigit() else 0
+
+
+def wake_phrase(path: pathlib.Path) -> str:
+    """The owner's wake phrase, `DEFAULT_PHRASE` when none was set."""
+    from .engines.sherpa_kws import DEFAULT_PHRASE
+
+    pick = _settings(path).get("wake_phrase", "")
+    return pick.strip() if isinstance(pick, str) and pick.strip() else DEFAULT_PHRASE
 
 
 def cockpit_token(config: pathlib.Path | None = None) -> str:
@@ -163,8 +178,9 @@ class GatewayAsk:
         self.ws.send(json.dumps({"type": "voice", "rate": self.rate, "chunk": chunk, **extra}))
 
 
-def serve(phrase: str, threshold: float, source_override: str | None = None) -> int:
-    """Listen until stopped. Engines load once; the microphone opens only while on."""
+def serve(phrase_override: str | None, threshold: float, source_override: str | None = None) -> int:
+    """Listen until stopped. Engines load once, the spotter again when the phrase changes;
+    the microphone opens only while on. `phrase_override` (`--wake`) beats the setting."""
     from websockets.exceptions import WebSocketException
     from websockets.sync.client import connect
 
@@ -175,7 +191,7 @@ def serve(phrase: str, threshold: float, source_override: str | None = None) -> 
 
     token = cockpit_token()
     path = settings_file()
-    spotter = wake_word(phrase, threshold)
+    phrase, spotter = "", None
     ask = GatewayAsk(
         lambda: connect(GATEWAY, additional_headers={"x-hai-token": token}, max_size=None)
     )
@@ -187,6 +203,9 @@ def serve(phrase: str, threshold: float, source_override: str | None = None) -> 
                 logger.warning("no microphone that is not a Bluetooth headset; waiting")
             time.sleep(POLL_S)
             continue
+        wanted = phrase_override or wake_phrase(path)
+        if wanted != phrase:
+            phrase, spotter = wanted, wake_word(wanted, threshold)
         # The owner's quiet seconds end the utterance, and nobody speaking for as long
         # after the phrase ends the wake: the cockpit's spotter worked the same way.
         vad = silero.load(SAMPLE_RATE, min_silence_ms=quiet * 1000)
