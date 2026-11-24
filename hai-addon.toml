@@ -5,6 +5,7 @@ description = "Talk to the box by voice without opening a page: say \"hey jarvis
 slots = ["voice"]
 tier = "supported"
 image = "docs/marketplace-card.png"
+docs = "docs/voice.md"
 
 [requires]
 apps = ["voice"]
