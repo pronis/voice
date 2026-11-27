@@ -1,5 +1,5 @@
 [Unit]
-Description=HAI OS wake word ("hey jarvis", hai-voice --wake-service)
+Description=Pronis wake word ("hey jarvis", hai-voice --wake-service)
 # Each question goes to hai-surface over its socket; while that is down the
 # service logs and keeps listening, so this orders, it does not require.
 After=hai-surface.service

@@ -1,7 +1,7 @@
 [project]
 name = "hai-voice"
 version = "0.1.0"
-description = "HAI OS voice sidecar: VAD -> STT -> chat gateway -> streaming TTS, with barge-in"
+description = "Pronis voice sidecar: VAD -> STT -> chat gateway -> streaming TTS, with barge-in"
 requires-python = ">=3.11"
 dependencies = []
 

@@ -1,13 +1,13 @@
 # hai-voice
 
-HAI OS voice, two capabilities over one set of engine seams:
+Pronis voice, two capabilities over one set of engine seams:
 
 1. **The live turn** — VAD → STT → core → streaming TTS with barge-in, file-transport testable (no audio hardware needed for tests). Blueprint slot 10; the core is just the chat-completions URL it talks to.
 2. **Batch voice-note transcription** — an idle-time background job that fills in the transcripts of a texting vault's voice notes.
 
 Both are CPU-first.
 
-Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.
+Part of Pronis — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.
 
 ## The turn
 
@@ -38,7 +38,7 @@ UV_PROJECT_ENVIRONMENT=.venv-live uv sync --group live --group stt
 
 `.venv-live` rather than `.venv`, because `uv sync` prunes whatever the groups it was given do not name — a gate run against the default environment would quietly uninstall the engines from under a working microphone.
 
-In HAI OS this environment is optional: the cockpit's setup card offers it as the Voice companion, which runs the sync above, and `install.sh` keeps it current only on a box that has it or ticked it.
+In Pronis this environment is optional: the cockpit's setup card offers it as the Voice companion, which runs the sync above, and `install.sh` keeps it current only on a box that has it or ticked it.
 
 Input is 16-bit mono 16 kHz WAV. The engines are **not** runtime dependencies: every heavy import lives inside an `engines/*.load()`, so the package, its tests and the gate run on a machine that has none of them installed. CPU-only throughout — nothing here asks for a GPU.
 
@@ -118,7 +118,7 @@ Holds the microphone, waits for "hey jarvis" (`--wake` changes it), says `awake 
 UV_PROJECT_ENVIRONMENT=.venv-live uv run python -m hai_voice --wake-service
 ```
 
-What `hai-wake.service` runs (the unit is `units/hai-wake.service` here; this repo's `hai-addon.toml` makes it the HAI OS addon `voice`, off by default, needing the Voice companion and switched on in the Marketplace; a box that already had the Voice companion keeps it on), so "hey jarvis" works whether or not any page is open. It is `--dictate` with two differences: the utterance goes to hai-surface as a spoken question (`voice` frames ending in `ask: true`, which the gateway transcribes and asks in the live talk, then speaks the reply), and it follows the owner's "hey jarvis" setting in the cockpit, whose seconds of quiet end a question; off closes the microphone. The phrase is that setting's `wake_phrase` key (the cockpit's pen writes it; `--wake` overrides it, absent means "hey jarvis"), and a change rebuilds the spotter at the next look at the file, with no restart. Nobody speaking for those seconds after the phrase ends the wake, so a false wake does not turn the next voice in the room into a question.
+What `hai-wake.service` runs (the unit is `units/hai-wake.service` here; this repo's `hai-addon.toml` makes it the Pronis addon `voice`, off by default, needing the Voice companion and switched on in the Marketplace; a box that already had the Voice companion keeps it on), so "hey jarvis" works whether or not any page is open. It is `--dictate` with two differences: the utterance goes to hai-surface as a spoken question (`voice` frames ending in `ask: true`, which the gateway transcribes and asks in the live talk, then speaks the reply), and it follows the owner's "hey jarvis" setting in the cockpit, whose seconds of quiet end a question; off closes the microphone. The phrase is that setting's `wake_phrase` key (the cockpit's pen writes it; `--wake` overrides it, absent means "hey jarvis"), and a change rebuilds the spotter at the next look at the file, with no restart. Nobody speaking for those seconds after the phrase ends the wake, so a false wake does not turn the next voice in the room into a question.
 
 It records from the first hardware microphone that is not a Bluetooth headset (`devices.pick_source`), the laptop's own before a USB one; a virtual node (EasyEffects, a noise filter, a combined sink) is skipped, since it records or plays through whatever it follows, a headset included. A recording on a headset's mic makes WirePlumber switch the headset from A2DP to HFP, and whatever plays through it pauses; a stream pinned to another source never triggers that, and calls keep the switch. `--source <node.name>` (`pactl list sources short`) names another device, a headset included.
 
