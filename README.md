@@ -28,7 +28,7 @@ uv sync --group live        # ~1.7 GB of wheels with stt (CPU torch); weights fo
 uv run python -m hai_voice question.wav answer.wav --gateway http://127.0.0.1:8000
 ```
 
-`live` is a non-default dependency group, so a plain `uv sync` — and the gate — install none of it.
+`live` is a non-default dependency group, so a plain `uv sync` — and the gate — install none of it. It pulls in GPL components (phonemizer-fork, GPL-3.0-or-later; espeak-ng through espeakng-loader, GPL-3.0) from PyPI onto your machine; they are not shipped in this repository, and a redistributed bundle that includes them would fall under the GPL (see `NOTICE`).
 
 `stt` is the smaller half: faster-whisper alone, about 420 MB rather than 1.7 GB, for a caller that wants `--transcribe` and nothing else. That is what hai-surface's dock microphone spawns, so a box that only listens does not have to carry a synthesizer. Both groups go into the same environment:
 
