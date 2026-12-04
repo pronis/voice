@@ -2,8 +2,8 @@
 
 import itertools
 
-from hai_voice.engines.whisper import ScriptedStreamingTranscriber
-from hai_voice.interfaces import StreamingTranscriber
+from pronis_voice.engines.whisper import ScriptedStreamingTranscriber
+from pronis_voice.interfaces import StreamingTranscriber
 
 # one partial per frame; the repeat is a frame the decoder heard nothing new in
 SCRIPT = ("what", "what time", "what time", "what time is it")

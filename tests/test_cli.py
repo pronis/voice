@@ -14,11 +14,11 @@ from array import array
 
 import pytest
 
-from hai_voice.__main__ import main
-from hai_voice.assembly import build_fake_pipeline
-from hai_voice.audio import write_wav
-from hai_voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
-from hai_voice.interfaces import VadEvent
+from pronis_voice.__main__ import main
+from pronis_voice.assembly import build_fake_pipeline
+from pronis_voice.audio import write_wav
+from pronis_voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
+from pronis_voice.interfaces import VadEvent
 
 from .conftest import RecordingSynthesizer, ScriptedVAD
 
@@ -99,9 +99,9 @@ def live(monkeypatch):
         devices["speaker"] = FakeSpeaker(latency_ms)
         return devices["speaker"]
 
-    monkeypatch.setattr("hai_voice.__main__.build_pipeline", fake_build_pipeline)
-    monkeypatch.setattr("hai_voice.__main__.Microphone", fake_microphone)
-    monkeypatch.setattr("hai_voice.__main__.PipeWireSpeaker", fake_speaker)
+    monkeypatch.setattr("pronis_voice.__main__.build_pipeline", fake_build_pipeline)
+    monkeypatch.setattr("pronis_voice.__main__.Microphone", fake_microphone)
+    monkeypatch.setattr("pronis_voice.__main__.PipeWireSpeaker", fake_speaker)
     return devices
 
 
@@ -143,7 +143,7 @@ def scripted_stt(monkeypatch):
     """
     def install(text: str) -> ScriptedTranscriber:
         transcriber = ScriptedTranscriber(text)
-        monkeypatch.setattr("hai_voice.__main__.load_transcriber", lambda: transcriber)
+        monkeypatch.setattr("pronis_voice.__main__.load_transcriber", lambda: transcriber)
         return transcriber
 
     return install
@@ -219,7 +219,7 @@ def scripted_stream(monkeypatch):
     of weights."""
     def install(*partials: str, tail: str | None = None) -> ScriptedStreamingTranscriber:
         transcriber = ScriptedStreamingTranscriber(*partials, tail=tail)
-        monkeypatch.setattr("hai_voice.__main__.load_streaming_transcriber", lambda: transcriber)
+        monkeypatch.setattr("pronis_voice.__main__.load_streaming_transcriber", lambda: transcriber)
         return transcriber
 
     return install
@@ -239,7 +239,7 @@ def test_stream_refuses_files_and_live_rather_than_guessing(tmp_path):
 def test_stream_prints_ready_then_partials_then_one_final(scripted_stream, monkeypatch, capsys):
     scripted_stream("what", "what time", tail="what time is it")
     pcm = (array("h", [0] * 1024).tobytes()) * 2  # two blocks of silence
-    monkeypatch.setattr("hai_voice.__main__.sys.stdin", FakeStdin(pcm))
+    monkeypatch.setattr("pronis_voice.__main__.sys.stdin", FakeStdin(pcm))
 
     assert main(["--stream"]) == 0
 
@@ -255,7 +255,7 @@ def test_stream_reports_a_missing_engine_on_stderr_and_exits_nonzero(monkeypatch
     def missing():
         raise ImportError("sherpa_onnx is not installed. some install hint")
 
-    monkeypatch.setattr("hai_voice.__main__.load_streaming_transcriber", missing)
+    monkeypatch.setattr("pronis_voice.__main__.load_streaming_transcriber", missing)
 
     assert main(["--stream"]) == 1
     assert "sherpa_onnx is not installed" in capsys.readouterr().err

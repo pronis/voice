@@ -10,13 +10,13 @@ from __future__ import annotations
 from array import array
 from collections.abc import Sequence
 
-from hai_voice.assembly import build_fake_pipeline
-from hai_voice.engines.kokoro import ToneSynthesizer
-from hai_voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
-from hai_voice.gateway import EchoChatClient
-from hai_voice.interfaces import StreamingTranscriber, VadEvent
-from hai_voice.pipeline import VoicePipeline
-from hai_voice.session import Announcing, announce_partials, run_session
+from pronis_voice.assembly import build_fake_pipeline
+from pronis_voice.engines.kokoro import ToneSynthesizer
+from pronis_voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
+from pronis_voice.gateway import EchoChatClient
+from pronis_voice.interfaces import StreamingTranscriber, VadEvent
+from pronis_voice.pipeline import VoicePipeline
+from pronis_voice.session import Announcing, announce_partials, run_session
 
 from .conftest import RecordingSynthesizer, ScriptedVAD
 

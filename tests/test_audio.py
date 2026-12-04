@@ -2,7 +2,7 @@ from array import array
 
 import pytest
 
-from hai_voice.audio import (
+from pronis_voice.audio import (
     SAMPLE_RATE,
     frames,
     from_float,

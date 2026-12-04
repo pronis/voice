@@ -1,19 +1,19 @@
-"""`python -m hai_voice in.wav out.wav` — one turn, file in, file out.
+"""`python -m pronis_voice in.wav out.wav` — one turn, file in, file out.
 
 The same entry point serves the review-day mic run: record a WAV, run this,
 play the WAV back. No hardware is touched here.
 
-`python -m hai_voice --live` is the other mode, and the only one that touches
+`python -m pronis_voice --live` is the other mode, and the only one that touches
 audio hardware: it holds the microphone open and answers turn after turn through
 the speaker, which is what makes barge-in something a person can actually do
 rather than something the tests assert about. See README.md for the runbook.
 
-`python -m hai_voice --transcribe in.wav` is the third mode: speech to text and
+`python -m pronis_voice --transcribe in.wav` is the third mode: speech to text and
 nothing else, for a caller that has audio and wants words back. It loads the
 speech engine alone, so no gateway has to be answering and no TTS has to be
 installed for a recording to become text.
 
-`python -m hai_voice --speak` is the fifth mode, and the reply half of
+`python -m pronis_voice --speak` is the fifth mode, and the reply half of
 `--transcribe`: one JSON object per line on stdin, `{"text": "..."}` to say
 something and `{"stop": true}` to cut off whatever is being said or queued right now, with
 `{"ready": true}` and one `{"spoke": "..."}` or `{"stopped": "..."}` per line
@@ -21,7 +21,7 @@ coming back. Long-lived on purpose — the synthesizer is loaded once and every
 later reply is spoken without paying for it again — which is also why stopping is
 a message rather than killing the process.
 
-`python -m hai_voice --stream` is the fourth mode: `--transcribe`'s live sibling,
+`python -m pronis_voice --stream` is the fourth mode: `--transcribe`'s live sibling,
 for a caller that wants the words *while they are still being spoken* rather than
 after the file ends. PCM16 arrives on stdin instead of a WAV path — there is no
 file to hold open while the caller is still recording into it — and one JSON
@@ -29,12 +29,12 @@ object per line goes to stdout as the hypothesis grows, ending in exactly one
 final line at EOF. It loads the streaming decoder alone, same as `--transcribe`
 loads the batch one, so no gateway and no TTS are needed here either.
 
-`python -m hai_voice --dictate` is the sixth mode: it holds the microphone, waits
+`python -m pronis_voice --dictate` is the sixth mode: it holds the microphone, waits
 for the wake phrase ("hey jarvis" unless `--wake` names another), transcribes the
 one utterance that follows and prints it as a JSON line, then waits again. No
 gateway and no TTS; the wake word is sherpa-onnx's keyword spotter.
 
-`python -m hai_voice --wake-service` is the seventh: `--dictate` run as the box's
+`python -m pronis_voice --wake-service` is the seventh: `--dictate` run as the box's
 always-on wake word (`hai-wake.service`). It records from a microphone that is not a
 Bluetooth headset, follows the owner's hai-surface setting, and hands each utterance
 to hai-surface as a spoken question (`wake_service.py`).

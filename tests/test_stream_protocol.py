@@ -7,8 +7,8 @@ exact shape another agent is coding its caller against.
 
 from __future__ import annotations
 
-from hai_voice.__main__ import stream_lines
-from hai_voice.engines.whisper import ScriptedStreamingTranscriber
+from pronis_voice.__main__ import stream_lines
+from pronis_voice.engines.whisper import ScriptedStreamingTranscriber
 
 SCRIPT = ("what", "what time", "what time", "what time is it")
 TAIL = "what time is it in Brussels"

@@ -22,11 +22,11 @@ import threading
 from websockets.sync.client import connect
 from websockets.sync.server import serve
 
-from hai_voice.assembly import wake_word
-from hai_voice.audio import SAMPLE_RATE, frames, resample
-from hai_voice.engines import kokoro, silero
-from hai_voice.pipeline import VoicePipeline
-from hai_voice.wake_service import GatewayAsk
+from pronis_voice.assembly import wake_word
+from pronis_voice.audio import SAMPLE_RATE, frames, resample
+from pronis_voice.engines import kokoro, silero
+from pronis_voice.pipeline import VoicePipeline
+from pronis_voice.wake_service import GatewayAsk
 
 QUIET_S = 2
 REQUEST = "What is on my calendar today?"

@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from hai_voice.gateway import EchoChatClient, GatewayChatClient, GatewayError
+from pronis_voice.gateway import EchoChatClient, GatewayChatClient, GatewayError
 
 
 def fake_urlopen(body: dict, seen: list):

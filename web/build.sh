@@ -32,7 +32,7 @@ git -C sherpa-onnx checkout -q --force "$SHERPA_COMMIT"
 
 if [ ! -d "$MODEL" ]; then
   # the same fetch sherpa_kws.py does, so both use one cached model
-  (cd "$HERE/.." && .venv-live/bin/python -c "from hai_voice.engines import sherpa_kws; sherpa_kws.fetch_model()")
+  (cd "$HERE/.." && .venv-live/bin/python -c "from pronis_voice.engines import sherpa_kws; sherpa_kws.fetch_model()")
 fi
 
 cd sherpa-onnx

@@ -19,8 +19,8 @@ import argparse
 import random
 import time
 
-from hai_voice.audio import SAMPLE_RATE, frames, resample
-from hai_voice.engines import kokoro, sherpa_kws
+from pronis_voice.audio import SAMPLE_RATE, frames, resample
+from pronis_voice.engines import kokoro, sherpa_kws
 
 POSITIVE = [
     "Hey Jarvis, what's on my calendar today?",

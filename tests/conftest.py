@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from hai_voice.interfaces import VadEvent
+from pronis_voice.interfaces import VadEvent
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 
@@ -44,7 +44,7 @@ class RecordingSynthesizer:
         self.closed_early = False
 
     def stream(self, text: str):
-        from hai_voice.interfaces import AudioChunk
+        from pronis_voice.interfaces import AudioChunk
 
         try:
             for index in range(self.chunk_count):

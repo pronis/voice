@@ -8,8 +8,8 @@ codes its caller against.
 
 from __future__ import annotations
 
-from hai_voice.__main__ import speak_lines
-from hai_voice.engines.kokoro import ToneSynthesizer
+from pronis_voice.__main__ import speak_lines
+from pronis_voice.engines.kokoro import ToneSynthesizer
 
 
 class FakeSpeaker:
@@ -140,7 +140,7 @@ def test_a_stop_cuts_the_lines_queued_behind_the_one_playing(monkeypatch, capsys
     import json
     import threading
 
-    from hai_voice.__main__ import main
+    from pronis_voice.__main__ import main
 
     stopped = threading.Event()
 
@@ -164,8 +164,9 @@ def test_a_stop_cuts_the_lines_queued_behind_the_one_playing(monkeypatch, capsys
 
     lines = [{"text": "first one"}, {"text": "sent ahead"}, {"stop": True}, {"text": "after it"}]
     monkeypatch.setattr("sys.stdin", io.StringIO("".join(json.dumps(m) + "\n" for m in lines)))
-    monkeypatch.setattr("hai_voice.__main__.load_synthesizer", lambda voice: BlockingSynthesizer())
-    monkeypatch.setattr("hai_voice.__main__.PipeWireSpeaker", lambda latency_ms: StoppingSpeaker())
+    entry = "pronis_voice.__main__"
+    monkeypatch.setattr(f"{entry}.load_synthesizer", lambda voice: BlockingSynthesizer())
+    monkeypatch.setattr(f"{entry}.PipeWireSpeaker", lambda latency_ms: StoppingSpeaker())
     # run_speak installs SIGTERM/SIGINT handlers; pytest keeps its own.
     monkeypatch.setattr("signal.signal", lambda *args: None)
 

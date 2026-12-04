@@ -21,8 +21,8 @@ import pathlib
 import tempfile
 from array import array
 
-from hai_voice.audio import SAMPLE_RATE, frames, to_float
-from hai_voice.engines import sherpa_kws
+from pronis_voice.audio import SAMPLE_RATE, frames, to_float
+from pronis_voice.engines import sherpa_kws
 
 
 def level(samples: array) -> tuple[float, float]:

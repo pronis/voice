@@ -3,7 +3,7 @@
 import pathlib
 import re
 
-from hai_voice.engines import sherpa_kws
+from pronis_voice.engines import sherpa_kws
 
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
 

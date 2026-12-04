@@ -1,5 +1,5 @@
 [project]
-name = "hai-voice"
+name = "pronis-voice"
 version = "0.1.0"
 license = "Apache-2.0"
 description = "Pronis voice sidecar: VAD -> STT -> chat gateway -> streaming TTS, with barge-in"
@@ -10,14 +10,15 @@ dependencies = []
 # The GPU transcription worker (docs: README "Serve transcription on the GPU"). A named
 # script so /proc/<pid>/cmdline carries `hai-whisper`: hai-context tells it from a
 # foreign program on the card by that name.
-hai-whisper = "hai_voice.transcribe_server:main"
+hai-whisper = "pronis_voice.transcribe_server:main"
+pronis-whisper = "pronis_voice.transcribe_server:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/hai_voice"]
+packages = ["src/pronis_voice"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
@@ -27,7 +28,7 @@ dev = ["pytest>=8", "ruff>=0.6"]
 # .conductor-check runs, does not touch a non-default dependency-group.
 live = [
   # The default assembly's own VAD and TTS. Undeclared until 2026-09-08, which meant
-  # `build_pipeline` -- what both `python -m hai_voice` modes call -- imported three
+  # `build_pipeline` -- what both `python -m pronis_voice` modes call -- imported three
   # packages no install line anywhere would have given you. Both pull torch; `torch`
   # is named anyway because engines/silero.py imports it directly.
   "silero-vad>=5.1",

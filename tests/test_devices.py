@@ -12,9 +12,9 @@ import io
 import json
 from array import array
 
-from hai_voice import devices
-from hai_voice.audio import SAMPLE_RATE
-from hai_voice.devices import (
+from pronis_voice import devices
+from pronis_voice.audio import SAMPLE_RATE
+from pronis_voice.devices import (
     CLEAN_SOURCE,
     CleanedSource,
     cleaner_config,

@@ -17,15 +17,15 @@ WAV in ──▶ wake word ──▶ Silero VAD ──▶ faster-whisper ──�
                               └──────── speech here cancels synthesis ────────────────┘
 ```
 
-`VoicePipeline.run_turn(frames)` (`src/hai_voice/pipeline.py`) is the loop. Input frames keep reaching the VAD _while_ TTS streams, so speech during a reply closes the synthesis generator and truncates the output at the sample the user spoke over.
+`VoicePipeline.run_turn(frames)` (`src/pronis_voice/pipeline.py`) is the loop. Input frames keep reaching the VAD _while_ TTS streams, so speech during a reply closes the synthesis generator and truncates the output at the sample the user spoke over.
 
-A live session (`src/hai_voice/session.py`) is that loop run repeatedly over one continuous source, with the WAV at each end replaced by a device. The frames are the same frames either way, which is why the whole thing stays testable without hardware: a list of frames and a recording stand-in for the speaker prove the same code path a microphone drives.
+A live session (`src/pronis_voice/session.py`) is that loop run repeatedly over one continuous source, with the WAV at each end replaced by a device. The frames are the same frames either way, which is why the whole thing stays testable without hardware: a list of frames and a recording stand-in for the speaker prove the same code path a microphone drives.
 
 ## Run one turn
 
 ```sh
 uv sync --group live        # ~1.7 GB of wheels with stt (CPU torch); weights follow on first use
-uv run python -m hai_voice question.wav answer.wav --gateway http://127.0.0.1:8000
+uv run python -m pronis_voice question.wav answer.wav --gateway http://127.0.0.1:8000
 ```
 
 `live` is a non-default dependency group, so a plain `uv sync` — and the gate — install none of it. It pulls in GPL components (phonemizer-fork, GPL-3.0-or-later; espeak-ng through espeakng-loader, GPL-3.0) from PyPI onto your machine; they are not shipped in this repository, and a redistributed bundle that includes them would fall under the GPL (see `NOTICE`).
@@ -51,21 +51,21 @@ Every size on this page is `du -sh` on a real install, measured 2026-09-16: 31 M
 The other mode is the only one that opens audio hardware. It holds the microphone, answers turn after turn, plays each reply as it is generated, and shows the transcript growing while you speak.
 
 ```sh
-uv run python -m hai_voice --live --gateway http://127.0.0.1:8000
+uv run python -m pronis_voice --live --gateway http://127.0.0.1:8000
 ```
 
 It needs three things the file mode does not: the `live` group installed, a chat gateway actually answering, and a working microphone and speaker. `--turns 1` stops after one exchange, which is the honest first run; `--latency-ms` is the buffer knob, and the thing to raise first if playback breaks up.
 
 **This has never been run.** Everything under it is covered by tests against stand-ins, and the two device commands were checked against `parec --help` and `pacat --help` on the development box — but opening a microphone is not something a test suite may do on someone's machine, so the first real session is the owner's. Expect to tune `--latency-ms`, and expect the wake word to matter: `AlwaysAwake` is still the default, so a live session answers every voice it hears, including a television, unless `--wake "hey jarvis"` arms the spotter.
 
-Audio goes in and out through `parec` and `pacat` (`src/hai_voice/devices.py`), the PulseAudio compatibility tools PipeWire provides here — subprocesses rather than a binding, because this package declares no runtime dependencies and `--raw` hands over exactly the mono PCM16 the pipeline speaks.
+Audio goes in and out through `parec` and `pacat` (`src/pronis_voice/devices.py`), the PulseAudio compatibility tools PipeWire provides here — subprocesses rather than a binding, because this package declares no runtime dependencies and `--raw` hands over exactly the mono PCM16 the pipeline speaks.
 
 ## Transcribe one file
 
 The third mode answers nothing and says nothing — it turns one recording into text and exits.
 
 ```sh
-uv run python -m hai_voice --transcribe question.wav
+uv run python -m pronis_voice --transcribe question.wav
 ```
 
 It exists because another process wants the words, not a conversation: the hai-surface cockpit's microphone button captures 16 kHz mono PCM in the browser and its gateway spawns this in hai-voice's own venv, the way every sidecar is reached — over a process boundary, never by importing across repos. Only the speech engine is loaded, so no chat gateway has to be answering and Kokoro need not even be installed.
@@ -77,7 +77,7 @@ The transcript goes to stdout and nothing else does, so the caller can read the 
 `--transcribe`'s live sibling, for a caller that has no file to point at because the recording is still happening — a push-to-talk button that wants to show words on screen while the person is still talking, rather than wait for them to let go.
 
 ```sh
-python -m hai_voice --stream
+python -m pronis_voice --stream
 ```
 
 There is no input path: raw PCM16 mono 16 kHz arrives on stdin as it is captured, and EOF is what ends the utterance. Every event is one JSON object on its own line, flushed as it is produced — `{"ready": true}` once the streaming decoder is loaded and before any audio is read, `{"partial": "…"}` each time the hypothesis grows, and exactly one `{"final": "…"}` at EOF. The engine is the same sherpa-onnx decoder `--live`'s transcript strip already streams through, so it carries the same limits: read `docs/LIVE-TRANSCRIPT.md` before building a caller against it.
@@ -87,7 +87,7 @@ There is no input path: raw PCM16 mono 16 kHz arrives on stdin as it is captured
 The fourth mode is the reply half of `--transcribe`: text in, the box's own voice out through its speaker. It exists for the same caller — the hai-surface gateway, which has a finished reply and no way to say it, because a browser page cannot reach the box's audio output and the synthesizer lives in this venv.
 
 ```sh
-python -m hai_voice --speak
+python -m pronis_voice --speak
 ```
 
 There is no input path here either. One JSON object per line arrives on stdin: `{"text": "…"}` says something, `{"stop": true}` cuts off whatever is being said right now. Back on stdout, one object per line: `{"ready": true}` once Kokoro is loaded and before anything is read, then `{"spoke": "…"}` for a reply that was heard to the end and `{"stopped": "…"}` for one that was interrupted. A caller may send the next line before the last is heard: a line with another already waiting is not drained, so the next is synthesized while this one still plays, and its `spoke` means handed to the player. A stop cuts the line playing and every line queued behind it, each answered `stopped`.
@@ -96,7 +96,7 @@ The process is long-lived on purpose. Loading the synthesizer takes seconds, and
 
 ## Wake word
 
-`WakeWord` (`src/hai_voice/interfaces.py`) is the gate in front of the VAD: frames before the wake phrase never reach it. Two implementations: `AlwaysAwake` (`src/hai_voice/wake.py`), for push-to-talk and the default of `--live`, and `SherpaWakeWord` (`src/hai_voice/engines/sherpa_kws.py`), sherpa-onnx's open-vocabulary keyword spotter. The spotter is a 3.3M-parameter streaming recogniser that may only output the phrases it is given, so the phrase is text, not a trained model: `--wake "hey jarvis"` on `--live` or `--dictate`. Model and code are Apache-2.0; openWakeWord was the earlier plan and was set aside because its pre-trained phrase models are CC-BY-NC-SA (hai-os `DECISIONS.md` D.3).
+`WakeWord` (`src/pronis_voice/interfaces.py`) is the gate in front of the VAD: frames before the wake phrase never reach it. Two implementations: `AlwaysAwake` (`src/pronis_voice/wake.py`), for push-to-talk and the default of `--live`, and `SherpaWakeWord` (`src/pronis_voice/engines/sherpa_kws.py`), sherpa-onnx's open-vocabulary keyword spotter. The spotter is a 3.3M-parameter streaming recogniser that may only output the phrases it is given, so the phrase is text, not a trained model: `--wake "hey jarvis"` on `--live` or `--dictate`. Model and code are Apache-2.0; openWakeWord was the earlier plan and was set aside because its pre-trained phrase models are CC-BY-NC-SA (hai-os `DECISIONS.md` D.3).
 
 The model (~20 MB) downloads on first use from the k2-fsa release into `~/.cache/hai-voice/`. `sentencepiece` (live group) turns the phrase into the model's word pieces at load.
 
@@ -105,7 +105,7 @@ Measured 2026-11-14 with Kokoro voices on a noise floor, not a microphone: 91% o
 ### Dictate: the wake word, then a transcript
 
 ```sh
-UV_PROJECT_ENVIRONMENT=.venv-live uv run python -m hai_voice --dictate
+UV_PROJECT_ENVIRONMENT=.venv-live uv run python -m pronis_voice --dictate
 ```
 
 Holds the microphone, waits for "hey jarvis" (`--wake` changes it), says `awake — speak` on stderr when the phrase fires, transcribes the one utterance that follows with faster-whisper and prints `{"heard": "..."}` on stdout, then waits again. The first line is `{"ready": true}`. No gateway and no TTS are loaded. `--turns N` stops after N utterances.
@@ -115,7 +115,7 @@ Holds the microphone, waits for "hey jarvis" (`--wake` changes it), says `awake 
 ### Always on: the box's wake word
 
 ```sh
-UV_PROJECT_ENVIRONMENT=.venv-live uv run python -m hai_voice --wake-service
+UV_PROJECT_ENVIRONMENT=.venv-live uv run python -m pronis_voice --wake-service
 ```
 
 What `hai-wake.service` runs (the unit is `units/hai-wake.service` here; this repo's `hai-addon.toml` makes it the Pronis addon `voice`, off by default, needing the Voice companion and switched on in the Marketplace; a box that already had the Voice companion keeps it on), so "hey jarvis" works whether or not any page is open. It is `--dictate` with two differences: the utterance goes to hai-surface as a spoken question (`voice` frames ending in `ask: true`, which the gateway transcribes and asks in the live talk, then speaks the reply), and it follows the owner's "hey jarvis" setting in the cockpit, whose seconds of quiet end a question; off closes the microphone. The phrase is that setting's `wake_phrase` key (the cockpit's pen writes it; `--wake` overrides it, absent means "hey jarvis"), and a change rebuilds the spotter at the next look at the file, with no restart. Nobody speaking for those seconds after the phrase ends the wake, so a false wake does not turn the next voice in the room into a question.
@@ -214,7 +214,7 @@ A fourth way to turn a recording into text: a small HTTP worker that keeps faste
 
 ```sh
 uv sync --group gpu                  # faster-whisper + the CUDA 12 cuDNN/cuBLAS wheels, ~1.8 GB
-.venv/bin/hai-whisper serve-transcribe   # or: uv run python -m hai_voice serve-transcribe
+.venv/bin/hai-whisper serve-transcribe   # or: uv run python -m pronis_voice serve-transcribe
 curl -F file=@note.wav -F language=fr http://127.0.0.1:18715/v1/audio/transcriptions
 ```
 
