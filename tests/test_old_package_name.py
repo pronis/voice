@@ -51,3 +51,14 @@ def test_old_module_flag_exits_like_the_new_one() -> None:
     assert new.returncode == 0 and old.returncode == 0, old.stderr
     assert "usage:" in old.stdout
     assert old.stdout.replace("hai_voice", "voice") == new.stdout
+
+
+def test_plain_name_is_this_repos_package() -> None:
+    # Not a namespace package or a same-named folder on sys.path (the composition root has one).
+    result = run("""
+        import voice
+        print(voice.__file__)
+    """)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() != "None"
+    assert Path(result.stdout.strip()).resolve().parent == (ROOT / "src" / "voice").resolve()
