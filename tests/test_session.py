@@ -10,13 +10,13 @@ from __future__ import annotations
 from array import array
 from collections.abc import Sequence
 
-from pronis_voice.assembly import build_fake_pipeline
-from pronis_voice.engines.kokoro import ToneSynthesizer
-from pronis_voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
-from pronis_voice.gateway import EchoChatClient
-from pronis_voice.interfaces import StreamingTranscriber, VadEvent
-from pronis_voice.pipeline import VoicePipeline
-from pronis_voice.session import Announcing, announce_partials, run_session
+from voice.assembly import build_fake_pipeline
+from voice.engines.kokoro import ToneSynthesizer
+from voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
+from voice.gateway import EchoChatClient
+from voice.interfaces import StreamingTranscriber, VadEvent
+from voice.pipeline import VoicePipeline
+from voice.session import Announcing, announce_partials, run_session
 
 from .conftest import RecordingSynthesizer, ScriptedVAD
 

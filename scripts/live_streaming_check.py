@@ -2,7 +2,7 @@
 """Drive the sherpa-onnx ADAPTER -- not the library -- against real speech.
 
 `scripts/live_asr_check.py` proves the library turns audio into words. What it
-never touches is `pronis_voice.engines.sherpa_onnx`, which is the object the
+never touches is `voice.engines.sherpa_onnx`, which is the object the
 pipeline actually holds. Under `tests/` that adapter is driven by a fake
 recogniser, which proves the sample conversion and the monotonic guard and
 nothing whatever about the model.
@@ -43,8 +43,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import live_asr_check as batch  # noqa: E402  -- the sys.path line above is what makes it importable
 
-from pronis_voice.audio import from_float  # noqa: E402
-from pronis_voice.engines.sherpa_onnx import load  # noqa: E402
+from voice.audio import from_float  # noqa: E402
+from voice.engines.sherpa_onnx import load  # noqa: E402
 
 
 def frames(wav: pathlib.Path):

@@ -1,4 +1,4 @@
-"""`hai_voice` is still importable as an alias of `pronis_voice` (rename plan R2, removed in R7)."""
+"""`hai_voice` is still importable as an alias of `voice` (rename plan R2, removed in R7)."""
 
 import subprocess
 import sys
@@ -18,13 +18,13 @@ def run(code: str, *args: str, flags: tuple[str, ...] = ()) -> subprocess.Comple
 def test_old_submodule_is_the_new_object() -> None:
     result = run("""
         import hai_voice.audio as old
-        import pronis_voice.audio as new
-        import pronis_voice, hai_voice
-        assert old is new and new.__spec__.name == "pronis_voice.audio", new.__spec__
-        assert hai_voice is pronis_voice
+        import voice.audio as new
+        import voice, hai_voice
+        assert old is new and new.__spec__.name == "voice.audio", new.__spec__
+        assert hai_voice is voice
         import hai_voice.engines.kokoro as k_old
-        import pronis_voice.engines.kokoro as k_new
-        assert k_old is k_new and k_new.__spec__.name == "pronis_voice.engines.kokoro"
+        import voice.engines.kokoro as k_new
+        assert k_old is k_new and k_new.__spec__.name == "voice.engines.kokoro"
     """)
     assert result.returncode == 0, result.stderr
 
@@ -32,7 +32,7 @@ def test_old_submodule_is_the_new_object() -> None:
 def test_patching_the_old_path_changes_the_new_module() -> None:
     result = run("""
         from unittest import mock
-        import pronis_voice.audio as new
+        import voice.audio as new
         with mock.patch("hai_voice.audio.SAMPLE_RATE", 1234):
             assert new.SAMPLE_RATE == 1234
         assert new.SAMPLE_RATE != 1234
@@ -47,7 +47,7 @@ def test_import_warns_about_nothing() -> None:
 
 def test_old_module_flag_exits_like_the_new_one() -> None:
     old = run("", "-m", "hai_voice", "--help")
-    new = run("", "-m", "pronis_voice", "--help")
+    new = run("", "-m", "voice", "--help")
     assert new.returncode == 0 and old.returncode == 0, old.stderr
     assert "usage:" in old.stdout
-    assert old.stdout.replace("hai_voice", "pronis_voice") == new.stdout
+    assert old.stdout.replace("hai_voice", "voice") == new.stdout

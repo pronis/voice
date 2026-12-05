@@ -15,7 +15,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "src"))
 
-from pronis_voice.audio import SAMPLE_RATE, write_wav  # noqa: E402
+from voice.audio import SAMPLE_RATE, write_wav  # noqa: E402
 
 HERE = pathlib.Path(__file__).parent
 

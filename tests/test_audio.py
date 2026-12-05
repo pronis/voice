@@ -2,7 +2,7 @@ from array import array
 
 import pytest
 
-from pronis_voice.audio import (
+from voice.audio import (
     SAMPLE_RATE,
     frames,
     from_float,

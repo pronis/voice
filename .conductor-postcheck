@@ -35,7 +35,7 @@ echo "== live ASR: both real engines against espeak-ng speech =="
 rc_asr=$?
 
 # The adapter, not the library. live_asr_check drives sherpa-onnx directly; this
-# drives src/pronis_voice/engines/sherpa_onnx.py -- the object the pipeline holds --
+# drives src/voice/engines/sherpa_onnx.py -- the object the pipeline holds --
 # and grades the StreamingTranscriber contract against the real weights. A missing
 # package or weight reports ABSENT and exits 0, same as above.
 echo

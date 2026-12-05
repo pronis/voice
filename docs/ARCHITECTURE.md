@@ -16,9 +16,9 @@ Callers do their own work: this sidecar holds no server. It is a per-turn CLI ag
 
 Not as a plugin. Four ways in:
 
-- One turn, file in, file out: `python -m pronis_voice in.wav out.wav`.
-- Transcription alone: `python -m pronis_voice --transcribe in.wav` prints the text and exits, loading the speech engine and nothing else — no gateway, no TTS. This is what the hai-surface cockpit's microphone button spawns.
-- A live session: `python -m pronis_voice --live` — the only mode that touches the microphone and the speaker. `--turns` stops after N; `--latency-ms` is the audio buffer, and the floor on how late an interruption is noticed.
+- One turn, file in, file out: `python -m voice in.wav out.wav`.
+- Transcription alone: `python -m voice --transcribe in.wav` prints the text and exits, loading the speech engine and nothing else — no gateway, no TTS. This is what the hai-surface cockpit's microphone button spawns.
+- A live session: `python -m voice --live` — the only mode that touches the microphone and the speaker. `--turns` stops after N; `--latency-ms` is the audio buffer, and the floor on how late an interruption is noticed.
 - As the idle job `voice-transcribe` in `hai-os/background/jobs.toml`.
 
 Nothing publishes off-process. A live session is a foreground process holding a device, not a port, and no event shape is committed to — `--live` has not been run against real hardware yet.
@@ -39,21 +39,21 @@ Nothing publishes off-process. A live session is a foreground process holding a 
 
 | path | what it is |
 | --- | --- |
-| `src/pronis_voice/pipeline.py` | the turn loop: listen, transcribe, ask the core, speak — stop when spoken over |
-| `src/pronis_voice/session.py` | `run_session` — turns back to back over one continuous frame source; `announce_partials` makes partials observable |
-| `src/pronis_voice/interfaces.py` | the seams the pipeline is assembled over |
-| `src/pronis_voice/assembly.py` | one call wiring the real engines, one wiring stand-ins |
-| `src/pronis_voice/gateway.py` | the core, as one chat-completions URL |
-| `src/pronis_voice/devices.py` | `Microphone` (`parec`) and `PipeWireSpeaker` (`pacat`) as subprocesses — mono PCM16, no WAV header, one `pacat` per stretch of uninterrupted speech |
-| `src/pronis_voice/audio.py` | mono PCM16 helpers |
-| `src/pronis_voice/wake.py` | `AlwaysAwake` (push-to-talk, `--live`'s default) and a scripted stand-in |
-| `src/pronis_voice/transcribe_queue.py` | batch voice-note transcription over a texting vault |
-| `src/pronis_voice/engines/whisper.py` | faster-whisper behind `Transcriber`, CPU int8 by default |
-| `src/pronis_voice/engines/parakeet.py` | Parakeet TDT 0.6B v3 behind `FileTranscriber`, ONNX INT8 on CPU |
-| `src/pronis_voice/engines/sherpa_onnx.py` | Nemotron Speech Streaming 0.6B behind `StreamingTranscriber`, over sherpa-onnx |
-| `src/pronis_voice/engines/sherpa_kws.py` | sherpa-onnx open-vocabulary keyword spotter behind `WakeWord`; the phrase is text, the model downloads to `~/.cache/hai-voice/` |
-| `src/pronis_voice/engines/silero.py` | Silero VAD behind `VAD` |
-| `src/pronis_voice/engines/kokoro.py` | Kokoro behind `Synthesizer` |
+| `src/voice/pipeline.py` | the turn loop: listen, transcribe, ask the core, speak — stop when spoken over |
+| `src/voice/session.py` | `run_session` — turns back to back over one continuous frame source; `announce_partials` makes partials observable |
+| `src/voice/interfaces.py` | the seams the pipeline is assembled over |
+| `src/voice/assembly.py` | one call wiring the real engines, one wiring stand-ins |
+| `src/voice/gateway.py` | the core, as one chat-completions URL |
+| `src/voice/devices.py` | `Microphone` (`parec`) and `PipeWireSpeaker` (`pacat`) as subprocesses — mono PCM16, no WAV header, one `pacat` per stretch of uninterrupted speech |
+| `src/voice/audio.py` | mono PCM16 helpers |
+| `src/voice/wake.py` | `AlwaysAwake` (push-to-talk, `--live`'s default) and a scripted stand-in |
+| `src/voice/transcribe_queue.py` | batch voice-note transcription over a texting vault |
+| `src/voice/engines/whisper.py` | faster-whisper behind `Transcriber`, CPU int8 by default |
+| `src/voice/engines/parakeet.py` | Parakeet TDT 0.6B v3 behind `FileTranscriber`, ONNX INT8 on CPU |
+| `src/voice/engines/sherpa_onnx.py` | Nemotron Speech Streaming 0.6B behind `StreamingTranscriber`, over sherpa-onnx |
+| `src/voice/engines/sherpa_kws.py` | sherpa-onnx open-vocabulary keyword spotter behind `WakeWord`; the phrase is text, the model downloads to `~/.cache/hai-voice/` |
+| `src/voice/engines/silero.py` | Silero VAD behind `VAD` |
+| `src/voice/engines/kokoro.py` | Kokoro behind `Synthesizer` |
 | `scripts/fetch_models.py` | pulls the weights; nothing downloads at import time |
 | `scripts/live_wake_check.py` | wake-word recall and false wakes on Kokoro speech, over lead-in offsets |
 

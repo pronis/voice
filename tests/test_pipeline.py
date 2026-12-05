@@ -1,13 +1,13 @@
 """The fixture WAV goes in, a spoken reply comes out — no model, no microphone."""
 
-from pronis_voice.assembly import build_fake_pipeline
-from pronis_voice.audio import SAMPLE_RATE, frames, read_wav, write_wav
-from pronis_voice.engines.kokoro import ToneSynthesizer
-from pronis_voice.engines.whisper import ScriptedTranscriber
-from pronis_voice.gateway import EchoChatClient
-from pronis_voice.interfaces import VadEvent
-from pronis_voice.pipeline import VoicePipeline
-from pronis_voice.wake import ScriptedWakeWord
+from voice.assembly import build_fake_pipeline
+from voice.audio import SAMPLE_RATE, frames, read_wav, write_wav
+from voice.engines.kokoro import ToneSynthesizer
+from voice.engines.whisper import ScriptedTranscriber
+from voice.gateway import EchoChatClient
+from voice.interfaces import VadEvent
+from voice.pipeline import VoicePipeline
+from voice.wake import ScriptedWakeWord
 
 from .conftest import ScriptedVAD
 

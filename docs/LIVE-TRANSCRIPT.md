@@ -6,13 +6,13 @@ It is written to be read before anyone builds on this — a transcript strip in 
 
 ## How it works, in one pass
 
-A batch speech recogniser takes a complete utterance and returns a complete string. That is fine for a voice note and useless for a live preview: there is no "so far" to show. So there are now two seams side by side in `src/pronis_voice/interfaces.py`. `Transcriber` is the batch one and still produces the transcript a turn is answered from. `StreamingTranscriber` is the live one:
+A batch speech recogniser takes a complete utterance and returns a complete string. That is fine for a voice note and useless for a live preview: there is no "so far" to show. So there are now two seams side by side in `src/voice/interfaces.py`. `Transcriber` is the batch one and still produces the transcript a turn is answered from. `StreamingTranscriber` is the live one:
 
 - `accept_frame(frame)` takes one frame of audio and returns the transcript so far, or nothing when the decoder has nothing new to say.
 - `finish()` says the audio has stopped, decodes whatever is still buffered, and returns the final text.
 - `reset()` clears the decoder for the next utterance.
 
-The turn loop in `src/pronis_voice/pipeline.py` feeds both. While you speak, each frame goes to the live decoder and the growing text lands on `turn.partial_transcript`. While an answer is playing, the frames that arrive over it go to the same decoder, so when the voice activity detector says you have interrupted, `turn.interruption` holds what you actually said instead of an `interrupted = True` flag and nothing else.
+The turn loop in `src/voice/pipeline.py` feeds both. While you speak, each frame goes to the live decoder and the growing text lands on `turn.partial_transcript`. While an answer is playing, the frames that arrive over it go to the same decoder, so when the voice activity detector says you have interrupted, `turn.interruption` holds what you actually said instead of an `interrupted = True` flag and nothing else.
 
 The engine behind it is Nemotron Speech Streaming 0.6B, int8, on CPU, through sherpa-onnx. It replaced the 70M streaming Zipformer on 2026-09-11 for one reason: the Zipformer's live text was visibly worse than the final transcript that overwrote it, which is what a person reading the line actually notices. On the three check sentences the Zipformer scores 0.67 / 0.75 / 0.91 and the 0.6B model scores 1.00 / 1.00 / 1.00 — the same as the batch engines. The cost is paid where nobody is watching a clock: first partial about 260 ms instead of 50, 957 MB resident instead of a fraction of that, and 2.8 seconds from process start to the first decode. `HAI_VOICE_STREAM_MODEL=zipformer-70m` puts the old model back on a machine that cannot spare the memory.
 
@@ -68,7 +68,7 @@ Note also that `pip install sherpa-onnx` on its own is not enough: the wheel dec
 
 ### It is off by default outside `--live`
 
-`build_pipeline` in `src/pronis_voice/assembly.py` takes `live_transcript=False`. Passing `True` builds the streaming decoder and fills both fields; leaving it alone gives exactly the pipeline that existed before this work. It is off by default because it is a second engine and a second model download, and because a turn is answered from the batch transcript either way. `--live` turns it on, being the one mode with somebody watching.
+`build_pipeline` in `src/voice/assembly.py` takes `live_transcript=False`. Passing `True` builds the streaming decoder and fills both fields; leaving it alone gives exactly the pipeline that existed before this work. It is off by default because it is a second engine and a second model download, and because a turn is answered from the batch transcript either way. `--live` turns it on, being the one mode with somebody watching.
 
 ### Nothing carries a partial to another process
 

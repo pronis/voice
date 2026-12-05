@@ -1,6 +1,6 @@
-"""The old name of `pronis_voice`, kept while configs and other repositories still import `hai_voice` (rename plan R2; removed in R7).
+"""The old name of `voice`, kept while configs and other repositories still import `hai_voice` (rename plan R2; removed in R7).
 
-`import hai_voice.x` gives the very module `pronis_voice.x`, never a second copy, so module state, `mock.patch`
+`import hai_voice.x` gives the very module `voice.x`, never a second copy, so module state, `mock.patch`
 targets and class identity stay shared, and `python -m hai_voice...` runs the new module's code.
 """
 
@@ -9,7 +9,7 @@ import importlib.abc
 import importlib.util
 import sys
 
-_OLD, _NEW = __name__, "pronis_voice"
+_OLD, _NEW = __name__, "voice"
 
 
 class _Alias(importlib.abc.MetaPathFinder, importlib.abc.Loader):

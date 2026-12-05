@@ -3,12 +3,12 @@ all against stand-ins: no model, no microphone."""
 
 import pytest
 
-from pronis_voice.__main__ import dictate_lines, main
-from pronis_voice.engines.sherpa_kws import SherpaWakeWord, keyword_line
-from pronis_voice.engines.whisper import ScriptedTranscriber
-from pronis_voice.interfaces import VadEvent
-from pronis_voice.pipeline import VoicePipeline
-from pronis_voice.wake import ScriptedWakeWord
+from voice.__main__ import dictate_lines, main
+from voice.engines.sherpa_kws import SherpaWakeWord, keyword_line
+from voice.engines.whisper import ScriptedTranscriber
+from voice.interfaces import VadEvent
+from voice.pipeline import VoicePipeline
+from voice.wake import ScriptedWakeWord
 
 from .conftest import ScriptedVAD
 

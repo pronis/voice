@@ -1,11 +1,11 @@
 """Speech during synthesis cancels the rest of the reply, mid-utterance."""
 
-from pronis_voice.audio import frames, read_wav
-from pronis_voice.engines.whisper import ScriptedTranscriber
-from pronis_voice.gateway import EchoChatClient
-from pronis_voice.interfaces import VadEvent
-from pronis_voice.pipeline import VoicePipeline
-from pronis_voice.wake import AlwaysAwake
+from voice.audio import frames, read_wav
+from voice.engines.whisper import ScriptedTranscriber
+from voice.gateway import EchoChatClient
+from voice.interfaces import VadEvent
+from voice.pipeline import VoicePipeline
+from voice.wake import AlwaysAwake
 
 from .conftest import RecordingSynthesizer, ScriptedVAD
 
