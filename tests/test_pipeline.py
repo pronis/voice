@@ -1,13 +1,13 @@
 """The fixture WAV goes in, a spoken reply comes out — no model, no microphone."""
 
-from hai_voice.assembly import build_fake_pipeline
-from hai_voice.audio import SAMPLE_RATE, frames, read_wav, write_wav
-from hai_voice.engines.kokoro import ToneSynthesizer
-from hai_voice.engines.whisper import ScriptedTranscriber
-from hai_voice.gateway import EchoChatClient
-from hai_voice.interfaces import VadEvent
-from hai_voice.pipeline import VoicePipeline
-from hai_voice.wake import ScriptedWakeWord
+from voice.assembly import build_fake_pipeline
+from voice.audio import SAMPLE_RATE, frames, read_wav, write_wav
+from voice.engines.kokoro import ToneSynthesizer
+from voice.engines.whisper import ScriptedTranscriber
+from voice.gateway import EchoChatClient
+from voice.interfaces import VadEvent
+from voice.pipeline import VoicePipeline
+from voice.wake import ScriptedWakeWord
 
 from .conftest import ScriptedVAD
 

@@ -12,13 +12,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from hai_voice.audio import read_wav, wav_bytes
-from hai_voice.engines import sherpa_onnx as sherpa
-from hai_voice.engines.kokoro import KOKORO_RATE, KokoroSynthesizer, ToneSynthesizer
-from hai_voice.engines.parakeet import ParakeetTranscriber, confidence_of
-from hai_voice.engines.silero import FRAME_SIZE_16K, SileroVAD
-from hai_voice.engines.whisper import FasterWhisperTranscriber
-from hai_voice.interfaces import StreamingTranscriber, VadEvent
+from voice.audio import read_wav, wav_bytes
+from voice.engines import sherpa_onnx as sherpa
+from voice.engines.kokoro import KOKORO_RATE, KokoroSynthesizer, ToneSynthesizer
+from voice.engines.parakeet import ParakeetTranscriber, confidence_of
+from voice.engines.silero import FRAME_SIZE_16K, SileroVAD
+from voice.engines.whisper import FasterWhisperTranscriber
+from voice.interfaces import StreamingTranscriber, VadEvent
 
 
 class FakeVadIterator:
@@ -148,7 +148,7 @@ def test_kokoro_on_the_cpu_never_asks_the_gpu(monkeypatch):
             )
 
     monkeypatch.setitem(sys.modules, "kokoro", SimpleNamespace(KPipeline=Pipeline))
-    from hai_voice.engines import kokoro
+    from voice.engines import kokoro
 
     kokoro.load()
     assert seen == {"at_import": (False, 0, False, "cpu")}

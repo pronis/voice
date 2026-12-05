@@ -9,8 +9,8 @@ from array import array
 
 import pytest
 
-from hai_voice.engines.sherpa_kws import DEFAULT_PHRASE
-from hai_voice.wake_service import CHUNK, GatewayAsk, quiet_seconds, until_changed, wake_phrase
+from voice.engines.sherpa_kws import DEFAULT_PHRASE
+from voice.wake_service import CHUNK, GatewayAsk, quiet_seconds, until_changed, wake_phrase
 
 
 def test_the_quiet_seconds_are_the_owners_wake_setting(tmp_path):

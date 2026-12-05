@@ -26,8 +26,8 @@ import tempfile
 import threading
 import wave
 
-from hai_voice.audio import SAMPLE_RATE, resample
-from hai_voice.engines import kokoro
+from voice.audio import SAMPLE_RATE, resample
+from voice.engines import kokoro
 
 HERE = pathlib.Path(__file__).resolve().parent
 VOICES = ["af_heart", "am_michael", "bf_emma", "bm_george"]

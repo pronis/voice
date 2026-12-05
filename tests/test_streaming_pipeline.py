@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from hai_voice.assembly import build_fake_pipeline
-from hai_voice.engines.kokoro import ToneSynthesizer
-from hai_voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
-from hai_voice.gateway import EchoChatClient
-from hai_voice.interfaces import VadEvent
-from hai_voice.pipeline import VoicePipeline
+from voice.assembly import build_fake_pipeline
+from voice.engines.kokoro import ToneSynthesizer
+from voice.engines.whisper import ScriptedStreamingTranscriber, ScriptedTranscriber
+from voice.gateway import EchoChatClient
+from voice.interfaces import VadEvent
+from voice.pipeline import VoicePipeline
 
 from .conftest import RecordingSynthesizer, ScriptedVAD
 
