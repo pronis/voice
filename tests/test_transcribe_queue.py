@@ -11,8 +11,8 @@ import shutil
 
 import pytest
 
-from hai_voice.interfaces import Transcript
-from hai_voice.transcribe_queue import (
+from voice.interfaces import Transcript
+from voice.transcribe_queue import (
     DEFAULT_MIN_CONFIDENCE,
     QueueReport,
     main,
@@ -223,7 +223,7 @@ def test_an_empty_queue_never_loads_the_model(vault, monkeypatch):
     monkeypatch.setenv("HAI_TEXTING_VAULT", str(vault))
 
     loads: list[str] = []
-    monkeypatch.setattr("hai_voice.engines.parakeet.load", lambda *a, **k: loads.append("load"))
+    monkeypatch.setattr("voice.engines.parakeet.load", lambda *a, **k: loads.append("load"))
 
     assert main([]) == 0
     # every embed already marked, so LazyParakeet must never reach parakeet.load

@@ -710,71 +710,6 @@ wheels = [
 ]
 
 [[package]]
-name = "hai-voice"
-version = "0.1.0"
-source = { editable = "." }
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "ruff" },
-]
-gpu = [
-    { name = "faster-whisper" },
-    { name = "nvidia-cublas-cu12" },
-    { name = "nvidia-cudnn-cu12" },
-]
-live = [
-    { name = "en-core-web-sm" },
-    { name = "faster-whisper" },
-    { name = "kokoro" },
-    { name = "onnx-asr", extra = ["cpu"] },
-    { name = "sentencepiece" },
-    { name = "sherpa-onnx" },
-    { name = "sherpa-onnx-core" },
-    { name = "silero-vad" },
-    { name = "soundfile" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
-    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
-    { name = "vosk" },
-    { name = "websockets" },
-]
-stt = [
-    { name = "faster-whisper" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8" },
-    { name = "ruff", specifier = ">=0.6" },
-]
-gpu = [
-    { name = "faster-whisper", specifier = ">=1.0" },
-    { name = "nvidia-cublas-cu12", specifier = ">=12,<13" },
-    { name = "nvidia-cudnn-cu12", specifier = ">=9,<10" },
-]
-live = [
-    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
-    { name = "faster-whisper", specifier = ">=1.0" },
-    { name = "kokoro", specifier = ">=0.9" },
-    { name = "onnx-asr", extras = ["cpu"], specifier = ">=0.6" },
-    { name = "sentencepiece", specifier = ">=0.2" },
-    { name = "sherpa-onnx", specifier = ">=1.10" },
-    { name = "sherpa-onnx-core" },
-    { name = "silero-vad", specifier = ">=5.1" },
-    { name = "soundfile", specifier = ">=0.12" },
-    { name = "torch", specifier = ">=2.0", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "torchaudio", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "vosk", specifier = ">=0.3.45" },
-    { name = "websockets", specifier = ">=13" },
-]
-stt = [{ name = "faster-whisper", specifier = ">=1.0" }]
-
-[[package]]
 name = "hf-xet"
 version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2753,6 +2688,71 @@ sdist = { url = "https://files.pythonhosted.org/packages/53/0c/06f8b233b8fd13b9e
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7f/3e/5db95bcf282c52709639744ca2a8b149baccf648e39c8cc87553df9eae0c/urllib3-2.7.0-py3-none-any.whl", hash = "sha256:9fb4c81ebbb1ce9531cce37674bbc6f1360472bc18ca9a553ede278ef7276897", size = 131087, upload-time = "2026-05-07T16:13:17.151Z" },
 ]
+
+[[package]]
+name = "voice"
+version = "0.1.0"
+source = { editable = "." }
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "ruff" },
+]
+gpu = [
+    { name = "faster-whisper" },
+    { name = "nvidia-cublas-cu12" },
+    { name = "nvidia-cudnn-cu12" },
+]
+live = [
+    { name = "en-core-web-sm" },
+    { name = "faster-whisper" },
+    { name = "kokoro" },
+    { name = "onnx-asr", extra = ["cpu"] },
+    { name = "sentencepiece" },
+    { name = "sherpa-onnx" },
+    { name = "sherpa-onnx-core" },
+    { name = "silero-vad" },
+    { name = "soundfile" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
+    { name = "torchaudio", version = "2.11.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
+    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
+    { name = "vosk" },
+    { name = "websockets" },
+]
+stt = [
+    { name = "faster-whisper" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.6" },
+]
+gpu = [
+    { name = "faster-whisper", specifier = ">=1.0" },
+    { name = "nvidia-cublas-cu12", specifier = ">=12,<13" },
+    { name = "nvidia-cudnn-cu12", specifier = ">=9,<10" },
+]
+live = [
+    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
+    { name = "faster-whisper", specifier = ">=1.0" },
+    { name = "kokoro", specifier = ">=0.9" },
+    { name = "onnx-asr", extras = ["cpu"], specifier = ">=0.6" },
+    { name = "sentencepiece", specifier = ">=0.2" },
+    { name = "sherpa-onnx", specifier = ">=1.10" },
+    { name = "sherpa-onnx-core" },
+    { name = "silero-vad", specifier = ">=5.1" },
+    { name = "soundfile", specifier = ">=0.12" },
+    { name = "torch", specifier = ">=2.0", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "torchaudio", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "vosk", specifier = ">=0.3.45" },
+    { name = "websockets", specifier = ">=13" },
+]
+stt = [{ name = "faster-whisper", specifier = ">=1.0" }]
 
 [[package]]
 name = "vosk"

@@ -10,9 +10,9 @@ import uuid
 
 import pytest
 
-from hai_voice import transcribe_server
-from hai_voice.audio import wav_bytes
-from hai_voice.transcribe_server import (
+from voice import transcribe_server
+from voice.audio import wav_bytes
+from voice.transcribe_server import (
     DEFAULT_MODEL,
     TranscribeServer,
     cuda_library_path,

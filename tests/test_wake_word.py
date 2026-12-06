@@ -3,12 +3,12 @@ all against stand-ins: no model, no microphone."""
 
 import pytest
 
-from hai_voice.__main__ import dictate_lines, main
-from hai_voice.engines.sherpa_kws import SherpaWakeWord, keyword_line
-from hai_voice.engines.whisper import ScriptedTranscriber
-from hai_voice.interfaces import VadEvent
-from hai_voice.pipeline import VoicePipeline
-from hai_voice.wake import ScriptedWakeWord
+from voice.__main__ import dictate_lines, main
+from voice.engines.sherpa_kws import SherpaWakeWord, keyword_line
+from voice.engines.whisper import ScriptedTranscriber
+from voice.interfaces import VadEvent
+from voice.pipeline import VoicePipeline
+from voice.wake import ScriptedWakeWord
 
 from .conftest import ScriptedVAD
 

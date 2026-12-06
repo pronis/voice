@@ -1,11 +1,11 @@
 """Speech during synthesis cancels the rest of the reply, mid-utterance."""
 
-from hai_voice.audio import frames, read_wav
-from hai_voice.engines.whisper import ScriptedTranscriber
-from hai_voice.gateway import EchoChatClient
-from hai_voice.interfaces import VadEvent
-from hai_voice.pipeline import VoicePipeline
-from hai_voice.wake import AlwaysAwake
+from voice.audio import frames, read_wav
+from voice.engines.whisper import ScriptedTranscriber
+from voice.gateway import EchoChatClient
+from voice.interfaces import VadEvent
+from voice.pipeline import VoicePipeline
+from voice.wake import AlwaysAwake
 
 from .conftest import RecordingSynthesizer, ScriptedVAD
 

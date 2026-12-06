@@ -34,15 +34,15 @@ Append-only. One section per batch, written by the batch's closing task after it
 - **No real model has ever run in this repo.** faster-whisper, Kokoro, Silero and Parakeet are all exercised against stand-ins. The weights are downloadable (Parakeet ~670 MB, Kokoro ~330 MB) but a task sandbox has neither the network allowance nor the minutes, and the gate must stay seconds. First real decode is the owner's, from the README runbook.
 - **`--min-confidence 0.65` is a guess, not a measurement.** Nothing in the tests can calibrate it; step 3 of the runbook is what sets it.
 - **No audio hardware has been touched.** WAV is the transport at both ends by design; microphone and speaker paths do not exist yet.
-  - Superseded 2026-09-08: they exist now (`src/hai_voice/devices.py`, `python -m hai_voice --live`) and WAV is still the transport for everything else. But the claim survives where it counts — no device has been _opened_. Opening one is not something a test suite may do on a developer's machine, so the adapters are thin, the decisions above them are covered, and the first real session is the owner's. Read that section of README.md before trusting the live path.
+  - Superseded 2026-09-08: they exist now (`src/voice/devices.py`, `python -m voice --live`) and WAV is still the transport for everything else. But the claim survives where it counts — no device has been _opened_. Opening one is not something a test suite may do on a developer's machine, so the adapters are thin, the decisions above them are covered, and the first real session is the owner's. Read that section of README.md before trusting the live path.
 - **The gateway has never answered.** `GatewayChatClient` is tested through an injected `urlopen`; no surface gateway was running on `:18700` to talk to.
 - **Wake word is a stub.** `AlwaysAwake` is what the pipeline ships with; openWakeWord's pre-trained weights are CC-BY-NC-SA, so shipping them is a licence decision, not a coding one.
 - **`.m4a`/`.aac` voice notes cannot be decoded** unless `soundfile` grows a reader — they are reported failed and left unmarked, so they retry later rather than recording as done.
 
 ### What later batches may rely on
 
-- `hai_voice.interfaces` is the stable surface: `VAD`, `WakeWord`, `Transcriber`, `FileTranscriber`/`Transcript`, `ChatClient`, `Synthesizer`, `AudioChunk`, `VadEvent`. Anything with those methods drops in; nothing in the pipeline imports an engine.
-- `python -m hai_voice in.wav out.wav [--gateway URL] [--model NAME]` is the one-turn entry point, and `build_fake_pipeline(vad)` is the no-dependency assembly a caller can test against.
+- `voice.interfaces` is the stable surface: `VAD`, `WakeWord`, `Transcriber`, `FileTranscriber`/`Transcript`, `ChatClient`, `Synthesizer`, `AudioChunk`, `VadEvent`. Anything with those methods drops in; nothing in the pipeline imports an engine.
+- `python -m voice in.wav out.wav [--gateway URL] [--model NAME]` is the one-turn entry point, and `build_fake_pipeline(vad)` is the no-dependency assembly a caller can test against.
 - `scripts/transcribe_queue.py --vault <dir> [--dry-run] [--min-confidence F] [--model NAME]` is BG3's `voice-transcribe` entrypoint: subprocess-invoked by path, never imported, so onnx-asr stays out of `background/`'s stdlib-only environment. Exit 1 means at least one file failed. The README carries the manifest entry BG3 should register.
 - The write-back format is hai-texting `FORMAT.md`'s `> *transcript: …*` row, indented to match the embed line. A texting-side reader can treat its presence as "done".
 - Chat goes to the surface gateway's `/v1/chat/completions` at `:18700` (`gateway.DEFAULT_BASE_URL`); nothing else in the sidecar opens a socket.
