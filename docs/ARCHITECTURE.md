@@ -19,7 +19,7 @@ Not as a plugin. Four ways in:
 - One turn, file in, file out: `python -m voice in.wav out.wav`.
 - Transcription alone: `python -m voice --transcribe in.wav` prints the text and exits, loading the speech engine and nothing else — no gateway, no TTS. This is what the hai-surface cockpit's microphone button spawns.
 - A live session: `python -m voice --live` — the only mode that touches the microphone and the speaker. `--turns` stops after N; `--latency-ms` is the audio buffer, and the floor on how late an interruption is noticed.
-- As the idle job `voice-transcribe` in `hai-os/background/jobs.toml`.
+- As the idle job `voice-transcribe` in `pronis/background/jobs.toml`.
 
 Nothing publishes off-process. A live session is a foreground process holding a device, not a port, and no event shape is committed to — `--live` has not been run against real hardware yet.
 

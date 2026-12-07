@@ -7,7 +7,7 @@ Pronis voice, two capabilities over one set of engine seams:
 
 Both are CPU-first.
 
-Part of Pronis — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.
+Part of Pronis — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `pronis/RULES.md`.
 
 ## The turn
 
@@ -96,7 +96,7 @@ The process is long-lived on purpose. Loading the synthesizer takes seconds, and
 
 ## Wake word
 
-`WakeWord` (`src/voice/interfaces.py`) is the gate in front of the VAD: frames before the wake phrase never reach it. Two implementations: `AlwaysAwake` (`src/voice/wake.py`), for push-to-talk and the default of `--live`, and `SherpaWakeWord` (`src/voice/engines/sherpa_kws.py`), sherpa-onnx's open-vocabulary keyword spotter. The spotter is a 3.3M-parameter streaming recogniser that may only output the phrases it is given, so the phrase is text, not a trained model: `--wake "hey jarvis"` on `--live` or `--dictate`. Model and code are Apache-2.0; openWakeWord was the earlier plan and was set aside because its pre-trained phrase models are CC-BY-NC-SA (hai-os `DECISIONS.md` D.3).
+`WakeWord` (`src/voice/interfaces.py`) is the gate in front of the VAD: frames before the wake phrase never reach it. Two implementations: `AlwaysAwake` (`src/voice/wake.py`), for push-to-talk and the default of `--live`, and `SherpaWakeWord` (`src/voice/engines/sherpa_kws.py`), sherpa-onnx's open-vocabulary keyword spotter. The spotter is a 3.3M-parameter streaming recogniser that may only output the phrases it is given, so the phrase is text, not a trained model: `--wake "hey jarvis"` on `--live` or `--dictate`. Model and code are Apache-2.0; openWakeWord was the earlier plan and was set aside because its pre-trained phrase models are CC-BY-NC-SA (pronis `DECISIONS.md` D.3).
 
 The model (~20 MB) downloads on first use from the k2-fsa release into `~/.cache/hai-voice/`. `sentencepiece` (live group) turns the phrase into the model's word pieces at load.
 
@@ -128,7 +128,7 @@ That microphone is recorded through WebRTC's noise suppression, gain control and
 
 ### In a web page: `web/`
 
-The same spotter runs in a browser, so a page (the cockpit, the guest app on a desktop, an Android phone or a phone's browser) hears "hey jarvis" on the device itself, with no Python and no audio leaving the device before the phrase (hai-os `DECISIONS.md` D.135). `web/` holds sherpa-onnx's keyword spotter built to WebAssembly with the same gigaspeech model baked in and the same score and threshold (`tests/test_web.py` holds them equal) (`sherpa-onnx-wasm-kws-main.{js,wasm,data}`, about 18 MB that each device downloads once), the worker that runs it (`wake-worker.js`) and `wake.js`, the module a page imports:
+The same spotter runs in a browser, so a page (the cockpit, the guest app on a desktop, an Android phone or a phone's browser) hears "hey jarvis" on the device itself, with no Python and no audio leaving the device before the phrase (pronis `DECISIONS.md` D.135). `web/` holds sherpa-onnx's keyword spotter built to WebAssembly with the same gigaspeech model baked in and the same score and threshold (`tests/test_web.py` holds them equal) (`sherpa-onnx-wasm-kws-main.{js,wasm,data}`, about 18 MB that each device downloads once), the worker that runs it (`wake-worker.js`) and `wake.js`, the module a page imports:
 
 ```js
 import { createWake } from "./wake/wake.js";
@@ -186,7 +186,7 @@ The model is **NVIDIA Parakeet TDT 0.6B v3**, ONNX INT8 through `onnx-asr` (nump
 
 ### As a background job
 
-hai-os `background/`'s BG3 manifest registers it as `voice-transcribe`. BG3 has not landed yet, so this is the entry it will carry — BG3 subprocess-invokes the script inside this repo's venv and never imports it, which is what keeps onnx-asr and onnxruntime out of `background/`'s stdlib-only environment:
+pronis `background/`'s BG3 manifest registers it as `voice-transcribe`. BG3 has not landed yet, so this is the entry it will carry — BG3 subprocess-invokes the script inside this repo's venv and never imports it, which is what keeps onnx-asr and onnxruntime out of `background/`'s stdlib-only environment:
 
 ```toml
 [jobs.voice-transcribe]
@@ -220,7 +220,7 @@ curl -F file=@note.wav -F language=fr http://127.0.0.1:18715/v1/audio/transcript
 
 `GET /health` answers `{"ok": true}`. `POST /v1/audio/transcriptions` takes a 16 kHz mono 16-bit WAV as `file` (the caller converts; 25 MB at most), an optional `language` (two or three lowercase letters) and `response_format=json`, and answers `{"text": "..."}`. Errors are `{"error": {"message", "type"}}` with 400, 413, 500, or 503 when the model cannot load (no CUDA, out of memory). One transcription runs at a time; a second waits.
 
-The model is the form's `model` when it is `large-v3-turbo`, `large-v3` or `distil-large-v3`, otherwise `HAI_WHISPER_MODEL` (default `large-v3-turbo`, about 1.5 GB on the card, int8_float16, VAD on). It loads on the first request and only one stays resident. `HAI_WHISPER_PORT` (18715) and `HAI_WHISPER_IDLE_S` (300) set the port, bound to 127.0.0.1, and how long the worker waits without a request before it exits 0 and frees the card to suspend; `machine/boot/units/hai-whisper.socket` in hai-os starts it again on the next connection.
+The model is the form's `model` when it is `large-v3-turbo`, `large-v3` or `distil-large-v3`, otherwise `HAI_WHISPER_MODEL` (default `large-v3-turbo`, about 1.5 GB on the card, int8_float16, VAD on). It loads on the first request and only one stays resident. `HAI_WHISPER_PORT` (18715) and `HAI_WHISPER_IDLE_S` (300) set the port, bound to 127.0.0.1, and how long the worker waits without a request before it exits 0 and frees the card to suspend; `machine/boot/units/hai-whisper.socket` in pronis starts it again on the next connection.
 
 The cuDNN and cuBLAS wheels are not on the loader path, so the worker re-executes itself once with their `site-packages/nvidia/*/lib` directories on `LD_LIBRARY_PATH`; without that the first model load dies with "Unable to load any of {libcudnn_ops.so.9...}". It is started through the `hai-whisper` script so its command line carries that name.
 
