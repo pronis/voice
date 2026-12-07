@@ -12,7 +12,7 @@ set -euo pipefail
 SHERPA_COMMIT=78022953788ff05f62f4a733c6268a5689efeb86
 EMSDK_VERSION=4.0.23  # the version sherpa-onnx's build script names as known to work
 HERE=$(cd "$(dirname "$0")" && pwd)
-WORK=${HAI_VOICE_BUILD:-$HOME/.cache/hai-voice/build}
+WORK=${PRONIS_VOICE_BUILD:-${HAI_VOICE_BUILD:-$HOME/.cache/hai-voice/build}}
 MODEL=$WORK/../sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
 GRAPH=epoch-12-avg-2-chunk-16-left-64
 
