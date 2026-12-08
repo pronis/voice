@@ -1,14 +1,1 @@
-core_api = 1
-id = "voice"
-name = "Voice"
-description = "Talk to the box by voice without opening a page: say \"hey jarvis\" and ask, and the answer is read aloud."
-slots = ["voice"]
-tier = "supported"
-image = "docs/marketplace-card.png"
-docs = "docs/voice.md"
-
-[requires]
-apps = ["voice"]
-
-[units]
-files = ["units/hai-wake.service"]
+addon.toml
