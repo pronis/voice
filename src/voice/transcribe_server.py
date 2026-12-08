@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .audio import read_wav
 from .engines.whisper import FasterWhisperTranscriber
+from .pronis_env import env
 
 DEFAULT_PORT = 18715
 DEFAULT_MODEL = "large-v3-turbo"
@@ -233,10 +234,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     ensure_cuda_libs()
     name_process()
-    default = os.environ.get("HAI_WHISPER_MODEL", DEFAULT_MODEL)
+    default = env("HAI_WHISPER_MODEL", DEFAULT_MODEL)
     return serve(
-        int(os.environ.get("HAI_WHISPER_PORT", DEFAULT_PORT)),
+        int(env("HAI_WHISPER_PORT", DEFAULT_PORT)),
         load_gpu,
         default if default in ALLOWED_MODELS else DEFAULT_MODEL,
-        float(os.environ.get("HAI_WHISPER_IDLE_S", 300)),
+        float(env("HAI_WHISPER_IDLE_S", 300)),
     )

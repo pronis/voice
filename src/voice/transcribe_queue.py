@@ -14,12 +14,12 @@ notes is the owner's, by hand, from the runbook in `README.md`.
 from __future__ import annotations
 
 import argparse
-import os
 import pathlib
 import re
 from dataclasses import dataclass, field
 
 from .interfaces import FileTranscriber, Transcript
+from .pronis_env import env
 
 ATTACHMENTS_DIR = "Attachments"
 AUDIO_SUFFIXES = frozenset({".wav", ".opus", ".ogg", ".oga", ".m4a", ".aac", ".mp3", ".flac"})
@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--vault",
-        default=os.environ.get("HAI_TEXTING_VAULT"),
+        default=env("HAI_TEXTING_VAULT"),
         help="texting-vault root (default: $HAI_TEXTING_VAULT)",
     )
     parser.add_argument("--model", default=None, help="onnx-asr model name")
