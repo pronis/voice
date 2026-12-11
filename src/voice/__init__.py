@@ -1,4 +1,4 @@
-"""Pronis voice sidecar: WAV in -> VAD -> STT -> chat gateway -> streaming TTS -> WAV out."""
+"""The voice sidecar: WAV in -> VAD -> STT -> chat gateway -> streaming TTS -> WAV out."""
 
 from .audio import SAMPLE_RATE, frames, read_wav, write_wav
 from .interfaces import AudioChunk, VadEvent

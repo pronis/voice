@@ -162,7 +162,7 @@ def cleaner_config(device: str, reference: str) -> str:
       }}
       source.props = {{
         node.name = "{CLEAN_SOURCE}"
-        node.description = "Pronis wake word (cleaned)"
+        node.description = "Wake word (cleaned)"
         priority.session = 0
         priority.driver = 0
       }}
