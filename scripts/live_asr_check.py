@@ -47,7 +47,7 @@ WHISPER = "distil-small.en"
 # Two sizes of the same streaming architecture -- see scripts/fetch_models.py for
 # why both, and the run output for the answer.
 SHERPA = {
-    # What hai-voice ships behind `StreamingTranscriber` since 2026-09-11, and
+    # What voice ships behind `StreamingTranscriber` since 2026-09-11, and
     # the model it replaced, kept so the run says what the swap bought. The 20M
     # Zipformer is gone: it returned an empty string for two of these three
     # sentences, which docs/STREAMING-OPTIONS.md records and nothing needs to

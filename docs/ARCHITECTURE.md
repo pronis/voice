@@ -1,4 +1,4 @@
-# hai-voice — ARCHITECTURE
+# voice — ARCHITECTURE
 
 ## What it owns
 
@@ -10,14 +10,14 @@ Callers do their own work: this sidecar holds no server. It is a per-turn CLI ag
 
 - Spec: no Spec of its own — OpenAI `/v1/chat/completions` against the gateway. Blueprint slot 10.
 - Port: none.
-- Auth: whatever the gateway URL needs; the shared local token when that URL is a HAI port.
+- Auth: whatever the gateway URL needs; the shared local token when that URL is a Pronis port.
 
 ## How it enters OpenJarvis
 
 Not as a plugin. Four ways in:
 
 - One turn, file in, file out: `python -m voice in.wav out.wav`.
-- Transcription alone: `python -m voice --transcribe in.wav` prints the text and exits, loading the speech engine and nothing else — no gateway, no TTS. This is what the hai-surface cockpit's microphone button spawns.
+- Transcription alone: `python -m voice --transcribe in.wav` prints the text and exits, loading the speech engine and nothing else — no gateway, no TTS. This is what the surface cockpit's microphone button spawns.
 - A live session: `python -m voice --live` — the only mode that touches the microphone and the speaker. `--turns` stops after N; `--latency-ms` is the audio buffer, and the floor on how late an interruption is noticed.
 - As the idle job `voice-transcribe` in `pronis/background/jobs.toml`.
 

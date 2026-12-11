@@ -3,7 +3,7 @@ and never after a near miss?
 
 Kokoro speaks the audio (noise floor, phrase, the README's beat, a request, quiet),
 sherpa-onnx and Silero listen to it as the service would, and a stub gateway on a
-loopback port stands in for hai-surface: it records the `voice` frames and answers each
+loopback port stands in for surface: it records the `voice` frames and answers each
 `end` with a transcript. No microphone, and nothing reaches the owner's Talk.
 
     UV_PROJECT_ENVIRONMENT=.venv-live uv run python scripts/wake_service_check.py

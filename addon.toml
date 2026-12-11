@@ -11,4 +11,4 @@ docs = "docs/voice.md"
 apps = ["voice"]
 
 [units]
-files = ["units/hai-wake.service"]
+files = ["units/pronis-wake.service"]

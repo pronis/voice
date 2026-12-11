@@ -1,5 +1,5 @@
 """The always-on wake word's service, against stand-ins: no model, no microphone, no
-socket. What it owes hai-surface is the frames it sends; what it owes the owner is that
+socket. What it owes surface is the frames it sends; what it owes the owner is that
 his setting turns it on and off."""
 
 import base64

@@ -1,6 +1,6 @@
 # The live transcript: what it does, and what it does not
 
-Since 2026-09-08 hai-voice can show a transcript of your speech while you are still speaking, and it keeps the words you say when you interrupt an answer rather than only noticing that you interrupted. This page is the honest account of both: how they work, and every limit that is known rather than guessed at.
+Since 2026-09-08 voice can show a transcript of your speech while you are still speaking, and it keeps the words you say when you interrupt an answer rather than only noticing that you interrupted. This page is the honest account of both: how they work, and every limit that is known rather than guessed at.
 
 It is written to be read before anyone builds on this — a transcript strip in a window, a barge-in that answers the interruption — because several of the limits below are the kind that look like a bug in the consumer.
 
@@ -14,7 +14,7 @@ A batch speech recogniser takes a complete utterance and returns a complete stri
 
 The turn loop in `src/voice/pipeline.py` feeds both. While you speak, each frame goes to the live decoder and the growing text lands on `turn.partial_transcript`. While an answer is playing, the frames that arrive over it go to the same decoder, so when the voice activity detector says you have interrupted, `turn.interruption` holds what you actually said instead of an `interrupted = True` flag and nothing else.
 
-The engine behind it is Nemotron Speech Streaming 0.6B, int8, on CPU, through sherpa-onnx. It replaced the 70M streaming Zipformer on 2026-09-11 for one reason: the Zipformer's live text was visibly worse than the final transcript that overwrote it, which is what a person reading the line actually notices. On the three check sentences the Zipformer scores 0.67 / 0.75 / 0.91 and the 0.6B model scores 1.00 / 1.00 / 1.00 — the same as the batch engines. The cost is paid where nobody is watching a clock: first partial about 260 ms instead of 50, 957 MB resident instead of a fraction of that, and 2.8 seconds from process start to the first decode. `HAI_VOICE_STREAM_MODEL=zipformer-70m` puts the old model back on a machine that cannot spare the memory.
+The engine behind it is Nemotron Speech Streaming 0.6B, int8, on CPU, through sherpa-onnx. It replaced the 70M streaming Zipformer on 2026-09-11 for one reason: the Zipformer's live text was visibly worse than the final transcript that overwrote it, which is what a person reading the line actually notices. On the three check sentences the Zipformer scores 0.67 / 0.75 / 0.91 and the 0.6B model scores 1.00 / 1.00 / 1.00 — the same as the batch engines. The cost is paid where nobody is watching a clock: first partial about 260 ms instead of 50, 957 MB resident instead of a fraction of that, and 2.8 seconds from process start to the first decode. `PRONIS_VOICE_STREAM_MODEL=zipformer-70m` puts the old model back on a machine that cannot spare the memory.
 
 ## `finish()` is not decoration
 
@@ -34,7 +34,7 @@ This used to be the loudest limit here: the 70M Zipformer returned upper case wi
 
 The seam still promises a string and no particular form, so this is a property of today's engine, not a guarantee. A consumer that cares should still replace the text it is showing rather than assume the two agree.
 
-It is close enough that hai-surface now takes the `--stream` process's own closing line as the transcript by default and never re-decodes the recording (`HAI_VOICE_DOUBLE_SHOT` buys the second pass back). That is a decision about today's English-only model, and the reason the second pass is a setting rather than a deletion: `--transcribe` has 99 languages and this has one.
+It is close enough that surface now takes the `--stream` process's own closing line as the transcript by default and never re-decodes the recording (`HAI_VOICE_DOUBLE_SHOT` buys the second pass back). That is a decision about today's English-only model, and the reason the second pass is a setting rather than a deletion: `--transcribe` has 99 languages and this has one.
 
 ### The text may rewrite itself, not only grow
 
@@ -72,7 +72,7 @@ Note also that `pip install sherpa-onnx` on its own is not enough: the wheel dec
 
 ### Nothing carries a partial to another process
 
-Inside the process, a partial is no longer stuck on the turn object: `session.announce_partials(pipeline, callback)` reports every one as it is decoded, `finish()`'s tail included, and `--live` uses that to redraw the line while you speak. What does not exist is anything that carries them _out_ — no socket, no bus signal, no event — so the transcript strip in hai-surface still has nothing to subscribe to.
+Inside the process, a partial is no longer stuck on the turn object: `session.announce_partials(pipeline, callback)` reports every one as it is decoded, `finish()`'s tail included, and `--live` uses that to redraw the line while you speak. What does not exist is anything that carries them _out_ — no socket, no bus signal, no event — so the transcript strip in surface still has nothing to subscribe to.
 
 That is deliberate rather than unfinished. Until `--live` existed there was no process to publish from, and building the event against a file converter would have burst every partial out faster than the audio it described, to nobody. That particular objection is now gone; the remaining one is smaller and still real: **`--live` has never been run.** Committing an event shape means committing to what the partials look like in a live session — how often they arrive, how much they revise, whether the lead-in makes the first word usable — and every one of those is a claim about a program nobody has watched yet.
 

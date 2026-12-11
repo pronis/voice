@@ -26,7 +26,7 @@ for the same words, which is slower on both axes at once.
 
 Endpointing is deliberately left off. sherpa-onnx can find utterance boundaries
 itself (`enable_endpoint_detection`, `is_endpoint`, `recognizer.reset`), but
-hai-voice's `VAD` already owns them and drives the pipeline; a second opinion
+voice's `VAD` already owns them and drives the pipeline; a second opinion
 would reset the decoder mid-utterance against the caller's wishes. The default
 is off and this module never turns it on and never asks.
 
@@ -61,7 +61,7 @@ MODELS = {
 #: the 0.6B model is ~700 MB of graphs, 957 MB resident and 2.8s from process
 #: start to its first decode, measured here 2026-09-11. The Zipformer is a
 #: fraction of all three and hears a fraction of the words. Set
-#: `HAI_VOICE_STREAM_MODEL=zipformer-70m` on a machine where a gigabyte during a
+#: `PRONIS_VOICE_STREAM_MODEL=zipformer-70m` on a machine where a gigabyte during a
 #: recording is what pushes the local model out of memory.
 DEFAULT_MODEL = "nemotron-0.6b"
 
@@ -142,7 +142,7 @@ def load(
 
     `local_files_only` is for a check that must report a missing model as an
     absence rather than stall on a download. `model` names a key of `MODELS`,
-    defaulting to `HAI_VOICE_STREAM_MODEL` and then to `DEFAULT_MODEL`.
+    defaulting to `PRONIS_VOICE_STREAM_MODEL` and then to `DEFAULT_MODEL`.
     """
     # Before the import, so a misspelled name is answered with the list of real
     # ones rather than with whatever the environment happens to be missing.

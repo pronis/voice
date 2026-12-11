@@ -44,7 +44,7 @@ WHISPER = "distil-small.en"
 # the three check sentences while the 70M one transcribes all three. One number
 # for "streaming Zipformer" would have hidden that.
 SHERPA = {
-    # What hai-voice ships behind `StreamingTranscriber` since 2026-09-11, and
+    # What voice ships behind `StreamingTranscriber` since 2026-09-11, and
     # the model it replaced, kept so the run says what the swap bought. The 20M
     # Zipformer is gone: it returned an empty string for two of these three
     # sentences, which docs/STREAMING-OPTIONS.md records and nothing needs to

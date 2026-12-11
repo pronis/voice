@@ -35,9 +35,9 @@ one utterance that follows and prints it as a JSON line, then waits again. No
 gateway and no TTS; the wake word is sherpa-onnx's keyword spotter.
 
 `python -m voice --wake-service` is the seventh: `--dictate` run as the box's
-always-on wake word (`hai-wake.service`). It records from a microphone that is not a
-Bluetooth headset, follows the owner's hai-surface setting, and hands each utterance
-to hai-surface as a spoken question (`wake_service.py`).
+always-on wake word (`pronis-wake.service`). It records from a microphone that is not a
+Bluetooth headset, follows the owner's surface setting, and hands each utterance
+to surface as a spoken question (`wake_service.py`).
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         from .transcribe_server import main as serve_transcribe
 
         return serve_transcribe(["serve-transcribe"])
-    parser = argparse.ArgumentParser(prog="hai-voice", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="voice", description=__doc__.splitlines()[0])
     parser.add_argument("input", nargs="?", help="16-bit mono WAV to answer")
     parser.add_argument("output", nargs="?", help="where to write the spoken reply")
     parser.add_argument("--gateway", default=DEFAULT_BASE_URL, help="chat-completions base URL")
@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         "--wake-service",
         action="store_true",
         help=(
-            "the always-on wake word: each utterance after the phrase goes to hai-surface "
+            "the always-on wake word: each utterance after the phrase goes to surface "
             "as a spoken question; on and off with its setting (opens audio hardware)"
         ),
     )
