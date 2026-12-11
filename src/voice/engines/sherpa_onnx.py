@@ -38,10 +38,10 @@ with it.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 
 from ..audio import SAMPLE_RATE, to_float
-from ..pronis_env import env
 
 # The two models this wraps, by the same identifiers as scripts/fetch_models.py
 # and scripts/live_asr_check.py, which is what downloaded the weights. The second
@@ -146,7 +146,7 @@ def load(
     """
     # Before the import, so a misspelled name is answered with the list of real
     # ones rather than with whatever the environment happens to be missing.
-    name = model or env("HAI_VOICE_STREAM_MODEL") or DEFAULT_MODEL
+    name = model or os.environ.get("PRONIS_VOICE_STREAM_MODEL") or DEFAULT_MODEL
     if name not in MODELS:
         raise ValueError(f"unknown streaming model {name!r} — one of {sorted(MODELS)}")
     repo, names = MODELS[name]

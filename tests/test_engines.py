@@ -278,7 +278,7 @@ def test_every_model_names_its_three_graphs():
 
 def test_an_unknown_model_is_refused_by_name(monkeypatch):
     """Before the engine is imported, so a typo is a sentence and not an ImportError."""
-    monkeypatch.setenv("HAI_VOICE_STREAM_MODEL", "whisper-tiny")
+    monkeypatch.setenv("PRONIS_VOICE_STREAM_MODEL", "whisper-tiny")
     with pytest.raises(ValueError, match=r"whisper-tiny"):
         sherpa.load()
     assert sherpa.DEFAULT_MODEL in sherpa.MODELS

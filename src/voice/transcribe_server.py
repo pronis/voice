@@ -1,7 +1,7 @@
-"""`hai-whisper serve-transcribe`: faster-whisper on the GPU behind one HTTP route.
+"""`pronis-whisper serve-transcribe`: faster-whisper on the GPU behind one HTTP route.
 
 The OpenAI transcription form (`POST /v1/audio/transcriptions`, multipart) is what
-hai-context already sends a lent box, so the door can aim at this worker the same way.
+context already sends a lent box, so the door can aim at this worker the same way.
 One request at a time: the card is small and a second decode would only fight the
 first for it. The worker exits after `PRONIS_WHISPER_IDLE_S` seconds without a request,
 which frees the VRAM and lets the NVIDIA card suspend; a socket unit starts it again
@@ -25,7 +25,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .audio import read_wav
 from .engines.whisper import FasterWhisperTranscriber
-from .pronis_env import env
 
 DEFAULT_PORT = 18715
 DEFAULT_MODEL = "large-v3-turbo"
@@ -56,17 +55,17 @@ def ensure_cuda_libs() -> None:
     new = cuda_library_path(os.environ.get("LD_LIBRARY_PATH", ""), sysconfig.get_paths()["purelib"])
     if new:
         os.environ["LD_LIBRARY_PATH"] = new
-        # orig_argv, not argv: keeps `hai-whisper` in the command line of the new image.
+        # orig_argv, not argv: keeps `pronis-whisper` in the command line of the new image.
         os.execv(sys.executable, sys.orig_argv)
 
 
 def name_process(comm: str = "/proc/self/comm") -> None:
-    """Call this process `hai-whisper` where hai-context looks (`guests.gpu_users` reads
+    """Call this process `pronis-whisper` where context looks (`guests.gpu_users` reads
     `comm`, which is the interpreter's name, not the script's): a worker taken for a foreign
     program on the card makes the door unload the chat model."""
     try:
         with open(comm, "w") as f:
-            f.write("hai-whisper")
+            f.write("pronis-whisper")
     except OSError:
         pass  # not Linux: nothing there reads it
 
@@ -140,7 +139,7 @@ class Handler(BaseHTTPRequestHandler):
     server: TranscribeServer
 
     def log_message(self, format, *args):  # noqa: A002 - signature is the base class's
-        print(f"hai-whisper: {format % args}", file=sys.stderr, flush=True)
+        print(f"pronis-whisper: {format % args}", file=sys.stderr, flush=True)
 
     def reply(self, status: int, payload: dict) -> None:
         data = json.dumps(payload).encode()
@@ -220,24 +219,24 @@ def load_gpu(name: str) -> FasterWhisperTranscriber:
 def serve(port: int, load, default_model: str, idle_s: float) -> int:
     server = TranscribeServer(("127.0.0.1", port), load, default_model, idle_s)
     threading.Thread(target=server.watch_idle, daemon=True).start()
-    print(f"hai-whisper: 127.0.0.1:{port}, idle exit {idle_s:g}s", file=sys.stderr, flush=True)
+    print(f"pronis-whisper: 127.0.0.1:{port}, idle exit {idle_s:g}s", file=sys.stderr, flush=True)
     server.serve_forever()
     server.server_close()
-    print("hai-whisper: idle, exiting", file=sys.stderr, flush=True)
+    print("pronis-whisper: idle, exiting", file=sys.stderr, flush=True)
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv != ["serve-transcribe"]:
-        print("usage: hai-whisper serve-transcribe", file=sys.stderr)
+        print("usage: pronis-whisper serve-transcribe", file=sys.stderr)
         return 2
     ensure_cuda_libs()
     name_process()
-    default = env("HAI_WHISPER_MODEL", DEFAULT_MODEL)
+    default = os.environ.get("PRONIS_WHISPER_MODEL", DEFAULT_MODEL)
     return serve(
-        int(env("HAI_WHISPER_PORT", DEFAULT_PORT)),
+        int(os.environ.get("PRONIS_WHISPER_PORT", DEFAULT_PORT)),
         load_gpu,
         default if default in ALLOWED_MODELS else DEFAULT_MODEL,
-        float(env("HAI_WHISPER_IDLE_S", 300)),
+        float(os.environ.get("PRONIS_WHISPER_IDLE_S", 300)),
     )
