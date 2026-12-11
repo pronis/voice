@@ -1,6 +1,6 @@
 """Batch voice-note transcription over a texting vault — the background half of the sidecar.
 
-V1 answers one live turn; this walks a texting-vault (hai-texting `FORMAT.md`) and
+V1 answers one live turn; this walks a texting-vault (texting `FORMAT.md`) and
 fills in the `voice transcript` row of its field mapping: a `> *transcript: …*` line
 written directly under the message's `![[Attachments/…]]` embed. That line is also
 the resume marker — an embed that already carries one is never transcribed again, so
@@ -58,7 +58,7 @@ def is_audio(name: str) -> bool:
 
 def transcript_line(transcript: Transcript, min_confidence: float, indent: str = "") -> str:
     """One line, never more: a transcript that broke the note's shape would not
-    survive hai-texting's re-import."""
+    survive texting's re-import."""
     text = " ".join(transcript.text.split()) or "(nothing recognised)"
     if transcript.confidence < min_confidence:
         return (
@@ -107,7 +107,7 @@ def transcribe_note(
         attachments = (vault / ATTACHMENTS_DIR).resolve()
         audio = (vault / ATTACHMENTS_DIR / name).resolve()
         if not audio.is_relative_to(attachments):
-            # `name` comes from hai-texting message bodies, which are third-party text:
+            # `name` comes from texting message bodies, which are third-party text:
             # a `..` traversal or an absolute path must not escape Attachments/.
             report.rejected.append(name)
             continue
@@ -175,12 +175,12 @@ class LazyParakeet:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="hai-voice-transcribe-queue", description=__doc__.splitlines()[0]
+        prog="voice-transcribe-queue", description=__doc__.splitlines()[0]
     )
     parser.add_argument(
         "--vault",
         default=env("HAI_TEXTING_VAULT"),
-        help="texting-vault root (default: $HAI_TEXTING_VAULT)",
+        help="texting-vault root (default: $PRONIS_TEXTING_VAULT)",
     )
     parser.add_argument("--model", default=None, help="onnx-asr model name")
     parser.add_argument(
@@ -193,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if not args.vault:
-        parser.error("no vault: pass --vault or set HAI_TEXTING_VAULT")
+        parser.error("no vault: pass --vault or set PRONIS_TEXTING_VAULT")
     vault = pathlib.Path(args.vault).expanduser()
     if not vault.is_dir():
         parser.error(f"{vault}: not a directory")

@@ -2,7 +2,7 @@
 
 `speak_lines` is the part worth testing directly: argparse wiring lives in
 `test_cli.py`, and the thread that reads stdin and kills the speaker cannot be
-tested without audio hardware. This is the exact shape hai-surface's gateway
+tested without audio hardware. This is the exact shape surface's gateway
 codes its caller against.
 """
 

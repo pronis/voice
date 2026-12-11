@@ -3,7 +3,7 @@
 The OpenAI transcription form (`POST /v1/audio/transcriptions`, multipart) is what
 hai-context already sends a lent box, so the door can aim at this worker the same way.
 One request at a time: the card is small and a second decode would only fight the
-first for it. The worker exits after `HAI_WHISPER_IDLE_S` seconds without a request,
+first for it. The worker exits after `PRONIS_WHISPER_IDLE_S` seconds without a request,
 which frees the VRAM and lets the NVIDIA card suspend; a socket unit starts it again
 on the next connection. Stdlib only, apart from the engine loaded on the first request.
 """

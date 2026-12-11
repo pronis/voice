@@ -1,5 +1,5 @@
 """The always-on wake word: "hey jarvis" heard in the room becomes one spoken question
-to hai-surface, whether or not any page is open.
+to surface, whether or not any page is open.
 
 It used to run in the cockpit page, which stopped listening when the page was hidden
 and recorded from the default source: with a Bluetooth headset connected that is the
@@ -7,10 +7,10 @@ headset's mic, and WirePlumber then switches the headset from A2DP to HFP and wh
 was playing through it pauses. Here `parec` is pinned to `devices.pick_source`'s
 choice, which is never a headset unless the owner names one.
 
-The contract with hai-surface, which this reaches over its socket and never imports:
+The contract with surface, which this reaches over its socket and never imports:
 
 - the owner's quiet seconds are the `wake` key of its settings file
-  (`$XDG_STATE_HOME/hai/surface/model.json`, written atomically by `wake.set`);
+  (`$XDG_STATE_HOME/pronis/surface/model.json`, written atomically by `wake.set`);
   "" or "0" is off, and off closes the microphone;
 - the phrase is its `wake_phrase` key, "" (or absent) for `DEFAULT_PHRASE`; a change
   rebuilds the spotter at the next look, no restart;
@@ -47,7 +47,7 @@ POLL_S = 2
 
 def settings_file() -> pathlib.Path:
     base = pathlib.Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser()
-    return base / "hai" / "surface" / "model.json"
+    return base / "pronis" / "surface" / "model.json"
 
 
 def _settings(path: pathlib.Path) -> dict:
@@ -77,8 +77,8 @@ def wake_phrase(path: pathlib.Path) -> str:
 
 
 def cockpit_token(config: pathlib.Path | None = None) -> str:
-    """The cockpit's token, or the pre-migration shared one (hai-surface `shared.py`)."""
-    config = config or pathlib.Path("~/.config/hai").expanduser()
+    """The cockpit's token, or the pre-migration shared one (surface `shared.py`)."""
+    config = config or pathlib.Path("~/.config/pronis").expanduser()
     own = config / "tokens" / "cockpit"
     return (own if own.is_file() else config / "token").read_text(encoding="utf-8").strip()
 
@@ -106,7 +106,7 @@ def until_changed(
 
 
 class GatewayAsk:
-    """The pipeline's live and batch transcriber, answered by hai-surface: one spoken
+    """The pipeline's live and batch transcriber, answered by surface: one spoken
     question per wake, its transcript back.
 
     The socket opens when the phrase fires (`woke`), so every page and the orb show
@@ -236,6 +236,6 @@ def serve(phrase_override: str | None, threshold: float, source_override: str | 
             time.sleep(POLL_S)
         except (OSError, TimeoutError, WebSocketException) as error:
             # The gateway is down or did not answer: this question is lost, the next is not.
-            logger.warning("could not ask hai-surface: %s", error)
+            logger.warning("could not ask surface: %s", error)
         finally:
             ask.close()  # a setting change mid-wake leaves no utterance open

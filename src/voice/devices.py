@@ -113,7 +113,7 @@ def pick_reference(sinks: list[dict]) -> str | None:
 
 
 #: The cleaned copy of the chosen mic that `CleanedSource` publishes.
-CLEAN_SOURCE = "hai_wake_clean"
+CLEAN_SOURCE = "pronis_wake_clean"
 #: How long `CleanedSource` waits for its node before recording the raw mic instead.
 CLEAN_READY_S = 5.0
 
@@ -149,20 +149,20 @@ def cleaner_config(device: str, reference: str) -> str:
         webrtc.extended_filter = false
       }}
       capture.props = {{
-        node.name = "hai_wake_capture"
+        node.name = "pronis_wake_capture"
         target.object = {target}
         node.dont-fallback = true
         node.dont-reconnect = true
       }}
       sink.props = {{
-        node.name = "hai_wake_reference"
+        node.name = "pronis_wake_reference"
         target.object = {sink}
         node.dont-fallback = true
         node.dont-reconnect = true
       }}
       source.props = {{
         node.name = "{CLEAN_SOURCE}"
-        node.description = "HAI OS wake word (cleaned)"
+        node.description = "Pronis wake word (cleaned)"
         priority.session = 0
         priority.driver = 0
       }}
@@ -190,7 +190,7 @@ class CleanedSource:
             return self.device
         runtime = os.environ.get("XDG_RUNTIME_DIR") or None
         with tempfile.NamedTemporaryFile(
-            "w", prefix="hai-wake-", suffix=".conf", dir=runtime, delete=False
+            "w", prefix="pronis-wake-", suffix=".conf", dir=runtime, delete=False
         ) as config:
             config.write(cleaner_config(self.device, reference))
         self._config = config.name

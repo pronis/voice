@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Entrypoint for the hai-os background job `voice-transcribe` (BG3 manifest, idle-triggered).
+"""Entrypoint for the background job `voice-transcribe` (BG3 manifest, idle-triggered).
 
-BG3 subprocess-invokes this inside hai-voice's own venv and never imports it, so the
+BG3 subprocess-invokes this inside voice's own venv and never imports it, so the
 job's heavy dependencies (onnx-asr, onnxruntime) stay out of `background/`'s
 stdlib-only environment. Run it by hand exactly the same way — see `README.md`.
 """
