@@ -1,4 +1,4 @@
-# hai-voice
+# voice
 
 Pronis voice, two capabilities over one set of engine seams:
 
@@ -7,7 +7,7 @@ Pronis voice, two capabilities over one set of engine seams:
 
 Both are CPU-first.
 
-Part of Pronis — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `pronis/RULES.md`.
+Part of Pronis — OpenJarvis (fork: the engine) is the core; this is a sidecar. Build-week rules: `pronis/RULES.md`.
 
 ## The turn
 
@@ -30,7 +30,7 @@ uv run python -m voice question.wav answer.wav --gateway http://127.0.0.1:8000
 
 `live` is a non-default dependency group, so a plain `uv sync` — and the gate — install none of it. It pulls in GPL components (phonemizer-fork, GPL-3.0-or-later; espeak-ng through espeakng-loader, GPL-3.0) from PyPI onto your machine; they are not shipped in this repository, and a redistributed bundle that includes them would fall under the GPL (see `NOTICE`).
 
-`stt` is the smaller half: faster-whisper alone, about 420 MB rather than 1.7 GB, for a caller that wants `--transcribe` and nothing else. That is what hai-surface's dock microphone spawns, so a box that only listens does not have to carry a synthesizer. Both groups go into the same environment:
+`stt` is the smaller half: faster-whisper alone, about 420 MB rather than 1.7 GB, for a caller that wants `--transcribe` and nothing else. That is what surface's dock microphone spawns, so a box that only listens does not have to carry a synthesizer. Both groups go into the same environment:
 
 ```sh
 UV_PROJECT_ENVIRONMENT=.venv-live uv sync --group live --group stt
@@ -68,7 +68,7 @@ The third mode answers nothing and says nothing — it turns one recording into 
 uv run python -m voice --transcribe question.wav
 ```
 
-It exists because another process wants the words, not a conversation: the hai-surface cockpit's microphone button captures 16 kHz mono PCM in the browser and its gateway spawns this in hai-voice's own venv, the way every sidecar is reached — over a process boundary, never by importing across repos. Only the speech engine is loaded, so no chat gateway has to be answering and Kokoro need not even be installed.
+It exists because another process wants the words, not a conversation: the surface cockpit's microphone button captures 16 kHz mono PCM in the browser and its gateway spawns this in voice's own venv, the way every sidecar is reached — over a process boundary, never by importing across repos. Only the speech engine is loaded, so no chat gateway has to be answering and Kokoro need not even be installed.
 
 The transcript goes to stdout and nothing else does, so the caller can read the pipe as the answer. A recording nobody spoke into prints an empty line and exits 0, which is a true answer and not a failure; a file that is missing, is not a WAV, is not 16-bit, or is not 16 kHz exits non-zero with one line on stderr. Converting a rate or a width is deliberately not this mode's job — a caller that resamples wrong would get plausible nonsense back rather than an error.
 
@@ -84,7 +84,7 @@ There is no input path: raw PCM16 mono 16 kHz arrives on stdin as it is captured
 
 ## Speak a reply
 
-The fourth mode is the reply half of `--transcribe`: text in, the box's own voice out through its speaker. It exists for the same caller — the hai-surface gateway, which has a finished reply and no way to say it, because a browser page cannot reach the box's audio output and the synthesizer lives in this venv.
+The fourth mode is the reply half of `--transcribe`: text in, the box's own voice out through its speaker. It exists for the same caller — the surface gateway, which has a finished reply and no way to say it, because a browser page cannot reach the box's audio output and the synthesizer lives in this venv.
 
 ```sh
 python -m voice --speak
@@ -118,11 +118,11 @@ Holds the microphone, waits for "hey jarvis" (`--wake` changes it), says `awake 
 UV_PROJECT_ENVIRONMENT=.venv-live uv run python -m voice --wake-service
 ```
 
-What `hai-wake.service` runs (the unit is `units/hai-wake.service` here; this repo's `addon.toml` makes it the Pronis addon `voice`, off by default, needing the Voice companion and switched on in the Marketplace; a box that already had the Voice companion keeps it on), so "hey jarvis" works whether or not any page is open. It is `--dictate` with two differences: the utterance goes to hai-surface as a spoken question (`voice` frames ending in `ask: true`, which the gateway transcribes and asks in the live talk, then speaks the reply), and it follows the owner's "hey jarvis" setting in the cockpit, whose seconds of quiet end a question; off closes the microphone. The phrase is that setting's `wake_phrase` key (the cockpit's pen writes it; `--wake` overrides it, absent means "hey jarvis"), and a change rebuilds the spotter at the next look at the file, with no restart. Nobody speaking for those seconds after the phrase ends the wake, so a false wake does not turn the next voice in the room into a question.
+What `pronis-wake.service` runs (the unit is `units/pronis-wake.service` here; this repo's `addon.toml` makes it the Pronis addon `voice`, off by default, needing the Voice companion and switched on in the Marketplace; a box that already had the Voice companion keeps it on), so "hey jarvis" works whether or not any page is open. It is `--dictate` with two differences: the utterance goes to surface as a spoken question (`voice` frames ending in `ask: true`, which the gateway transcribes and asks in the live talk, then speaks the reply), and it follows the owner's "hey jarvis" setting in the cockpit, whose seconds of quiet end a question; off closes the microphone. The phrase is that setting's `wake_phrase` key (the cockpit's pen writes it; `--wake` overrides it, absent means "hey jarvis"), and a change rebuilds the spotter at the next look at the file, with no restart. Nobody speaking for those seconds after the phrase ends the wake, so a false wake does not turn the next voice in the room into a question.
 
 It records from the first hardware microphone that is not a Bluetooth headset (`devices.pick_source`), the laptop's own before a USB one; a virtual node (EasyEffects, a noise filter, a combined sink) is skipped, since it records or plays through whatever it follows, a headset included. A recording on a headset's mic makes WirePlumber switch the headset from A2DP to HFP, and whatever plays through it pauses; a stream pinned to another source never triggers that, and calls keep the switch. `--source <node.name>` (`pactl list sources short`) names another device, a headset included.
 
-That microphone is recorded through WebRTC's noise suppression, gain control and echo cancellation (`devices.CleanedSource`: a private `pipewire -c` process publishing `hai_wake_clean`, gone when the service stops), the processing the cockpit's own spotter got from the browser. Raw, the laptop's mic was too noisy for the spotter: measured 2026-11-19 on omarchy, the floor fell from RMS 329 to 33 cleaned, and a synthetic "hey jarvis" at mic level on that floor fired 9 times in 24 against 3 raw. The echo reference is the monitor of the first hardware output that is not Bluetooth (`devices.pick_reference`), pinned like the mic, so the box's own voice through its speakers is taken out and no new output appears. Never the default output: a monitor keeps its output running, so on a headset it held an A2DP stream of silence open, and a multipoint headset then stopped whatever the owner's phone played through it (2026-11-23, omarchy). With no such output the raw mic is recorded. When the cleaner cannot start, the raw mic is recorded and the log says so. The log also names each phrase heard and each wake nobody spoke after: a "hey jarvis" with neither line was never heard.
+That microphone is recorded through WebRTC's noise suppression, gain control and echo cancellation (`devices.CleanedSource`: a private `pipewire -c` process publishing `pronis_wake_clean`, gone when the service stops), the processing the cockpit's own spotter got from the browser. Raw, the laptop's mic was too noisy for the spotter: measured 2026-11-19 on omarchy, the floor fell from RMS 329 to 33 cleaned, and a synthetic "hey jarvis" at mic level on that floor fired 9 times in 24 against 3 raw. The echo reference is the monitor of the first hardware output that is not Bluetooth (`devices.pick_reference`), pinned like the mic, so the box's own voice through its speakers is taken out and no new output appears. Never the default output: a monitor keeps its output running, so on a headset it held an A2DP stream of silence open, and a multipoint headset then stopped whatever the owner's phone played through it (2026-11-23, omarchy). With no such output the raw mic is recorded. When the cleaner cannot start, the raw mic is recorded and the log says so. The log also names each phrase heard and each wake nobody spoke after: a "hey jarvis" with neither line was never heard.
 
 `scripts/wake_service_check.py` runs the real spotter and VAD over Kokoro's "Hey Jarvis." plus a request in four voices, against a stub gateway. Measured 2026-11-19 on omarchy: each voice asked once, with the request and its quiet as the audio; "Hey Travis." asked nothing. At exactly 1.0 s of lead-in two voices miss the phrase, the spotter's known blind spot.
 
@@ -167,7 +167,7 @@ Read `docs/LIVE-TRANSCRIPT.md` before building anything on it. Several of its li
 
 ## Batch voice-note transcription
 
-`scripts/transcribe_queue.py` walks a texting vault (hai-texting `FORMAT.md`), finds every `![[Attachments/…]]` embed that points at audio and has no transcript under it, transcribes it, and writes the transcript back as the `> *transcript: …*` line that row of the field mapping specifies. That line is also the resume marker: an embed that already has one is never sent to the model again, so the job survives being killed mid-run — which is what lets it be idle-triggered.
+`scripts/transcribe_queue.py` walks a texting vault (texting `FORMAT.md`), finds every `![[Attachments/…]]` embed that points at audio and has no transcript under it, transcribes it, and writes the transcript back as the `> *transcript: …*` line that row of the field mapping specifies. That line is also the resume marker: an embed that already has one is never sent to the model again, so the job survives being killed mid-run — which is what lets it be idle-triggered.
 
 ```sh
 uv pip install "onnx-asr[cpu,hub]" soundfile   # 640 MB of weights on first use
@@ -190,13 +190,13 @@ pronis `background/`'s BG3 manifest registers it as `voice-transcribe`. BG3 has 
 
 ```toml
 [jobs.voice-transcribe]
-repo = "hai-voice"
+repo = "voice"
 entrypoint = "scripts/transcribe_queue.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 ```
 
-The vault path comes from `--vault` or `$HAI_TEXTING_VAULT`.
+The vault path comes from `--vault` or `$PRONIS_TEXTING_VAULT`.
 
 ### Runbook — the first run over real voice notes
 
@@ -210,7 +210,7 @@ Everything above was built and tested on synthetic fixtures. Real voice notes ar
 
 ## Serve transcription on the GPU
 
-A fourth way to turn a recording into text: a small HTTP worker that keeps faster-whisper on the CUDA card and answers the OpenAI transcription form, for a caller (hai-context) that has a voice note and wants the words back fast.
+A fourth way to turn a recording into text: a small HTTP worker that keeps faster-whisper on the CUDA card and answers the OpenAI transcription form, for a caller (context) that has a voice note and wants the words back fast.
 
 ```sh
 uv sync --group gpu                  # faster-whisper + the CUDA 12 cuDNN/cuBLAS wheels, ~1.8 GB
@@ -220,7 +220,7 @@ curl -F file=@note.wav -F language=fr http://127.0.0.1:18715/v1/audio/transcript
 
 `GET /health` answers `{"ok": true}`. `POST /v1/audio/transcriptions` takes a 16 kHz mono 16-bit WAV as `file` (the caller converts; 25 MB at most), an optional `language` (two or three lowercase letters) and `response_format=json`, and answers `{"text": "..."}`. Errors are `{"error": {"message", "type"}}` with 400, 413, 500, or 503 when the model cannot load (no CUDA, out of memory). One transcription runs at a time; a second waits.
 
-The model is the form's `model` when it is `large-v3-turbo`, `large-v3` or `distil-large-v3`, otherwise `HAI_WHISPER_MODEL` (default `large-v3-turbo`, about 1.5 GB on the card, int8_float16, VAD on). It loads on the first request and only one stays resident. `HAI_WHISPER_PORT` (18715) and `HAI_WHISPER_IDLE_S` (300) set the port, bound to 127.0.0.1, and how long the worker waits without a request before it exits 0 and frees the card to suspend; `machine/boot/units/hai-whisper.socket` in pronis starts it again on the next connection.
+The model is the form's `model` when it is `large-v3-turbo`, `large-v3` or `distil-large-v3`, otherwise `PRONIS_WHISPER_MODEL` (default `large-v3-turbo`, about 1.5 GB on the card, int8_float16, VAD on). It loads on the first request and only one stays resident. `PRONIS_WHISPER_PORT` (18715) and `PRONIS_WHISPER_IDLE_S` (300) set the port, bound to 127.0.0.1, and how long the worker waits without a request before it exits 0 and frees the card to suspend; `machine/boot/units/hai-whisper.socket` in pronis starts it again on the next connection.
 
 The cuDNN and cuBLAS wheels are not on the loader path, so the worker re-executes itself once with their `site-packages/nvidia/*/lib` directories on `LD_LIBRARY_PATH`; without that the first model load dies with "Unable to load any of {libcudnn_ops.so.9...}". It is started through the `hai-whisper` script so its command line carries that name.
 
