@@ -193,7 +193,7 @@ def serve(phrase_override: str | None, threshold: float, source_override: str | 
     path = settings_file()
     phrase, spotter = "", None
     ask = GatewayAsk(
-        lambda: connect(GATEWAY, additional_headers={"x-hai-token": token}, max_size=None)
+        lambda: connect(GATEWAY, additional_headers={"x-pronis-token": token}, max_size=None)
     )
     while True:
         quiet = quiet_seconds(path)
