@@ -147,11 +147,14 @@ def test_kokoro_on_the_cpu_never_asks_the_gpu(monkeypatch):
                 cuda.is_available(), cuda.device_count(), cuda.is_current_stream_capturing(), device
             )
 
+        def load_voice(self, voice):
+            seen["voice"] = voice
+
     monkeypatch.setitem(sys.modules, "kokoro", SimpleNamespace(KPipeline=Pipeline))
     from voice.engines import kokoro
 
     kokoro.load()
-    assert seen == {"at_import": (False, 0, False, "cpu")}
+    assert seen == {"at_import": (False, 0, False, "cpu"), "voice": "af_heart"}
 
 
 def test_tone_synthesizer_yields_one_chunk_per_word():
