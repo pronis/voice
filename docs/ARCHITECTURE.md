@@ -51,7 +51,7 @@ Nothing publishes off-process. A live session is a foreground process holding a 
 | `src/voice/engines/whisper.py` | faster-whisper behind `Transcriber`, CPU int8 by default |
 | `src/voice/engines/parakeet.py` | Parakeet TDT 0.6B v3 behind `FileTranscriber`, ONNX INT8 on CPU |
 | `src/voice/engines/sherpa_onnx.py` | Nemotron Speech Streaming 0.6B behind `StreamingTranscriber`, over sherpa-onnx |
-| `src/voice/engines/sherpa_kws.py` | sherpa-onnx open-vocabulary keyword spotter behind `WakeWord`; the phrase is text, the model downloads to `~/.cache/hai-voice/` |
+| `src/voice/engines/sherpa_kws.py` | sherpa-onnx open-vocabulary keyword spotter behind `WakeWord`; the phrase is text, the model downloads to `~/.cache/pronis/voice/` |
 | `src/voice/engines/silero.py` | Silero VAD behind `VAD` |
 | `src/voice/engines/kokoro.py` | Kokoro behind `Synthesizer` |
 | `scripts/fetch_models.py` | pulls the weights; nothing downloads at import time |

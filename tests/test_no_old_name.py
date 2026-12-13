@@ -14,12 +14,13 @@ ALLOWED = {
     "tests/test_unit_rename.py": "asserts no unit or link keeps an old name",
     "tests/test_wake_unit_args.py": "asserts the old HAI_WAKE_ARGS key is no longer read",
     "tests/test_env_names.py": "sets the old names to show they no longer matter",
+    "tests/test_sherpa_cache.py": "the old cache folder is the fixture of the pick",
     "BATCH.md": "dated report of finished batches: history",
     "PROGRESS.md": "dated progress log: history",
 }
 # Line pattern -> why that spelling stays.
 LINES = {
-    r"\.cache/hai-voice|\"hai-voice\"": "the model cache folder; it moves with the data folders",
+    r"\.cache/hai-voice|\"hai-voice\"": "the old model cache, read until a box has run setup",
 }
 SKIP_FILES = {"uv.lock"}
 

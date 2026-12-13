@@ -94,9 +94,17 @@ class SherpaWakeWord:
         return False
 
 
+def _roots() -> tuple[pathlib.Path, pathlib.Path]:
+    """The cache folder under its new name and under the old one, read when called."""
+    base = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache")
+    return base / "pronis" / "voice", base / "hai-voice"
+
+
 def cache_dir() -> pathlib.Path:
-    base = os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache"
-    return pathlib.Path(base) / "hai-voice"
+    """Where a download goes: the new folder when it exists (a link counts), else the old one
+    when it exists (a box that has not run setup holds its models there), else the new one."""
+    new, old = _roots()
+    return old if not os.path.lexists(new) and os.path.lexists(old) else new
 
 
 def fetch_model(root: pathlib.Path | None = None) -> pathlib.Path:
@@ -105,7 +113,13 @@ def fetch_model(root: pathlib.Path | None = None) -> pathlib.Path:
     Unpacked beside its final place and renamed in, so an interrupted download
     leaves no half-model that a later run would take for a whole one.
     """
-    root = root or cache_dir()
+    if root is None:
+        # Picked per model: a model already unpacked in either folder is the one used, so a
+        # half-moved box never downloads 20 MB again beside the 2 GB it has.
+        for folder in _roots():
+            if (folder / MODEL / "tokens.txt").exists():
+                return folder / MODEL
+        root = cache_dir()
     target = root / MODEL
     if (target / "tokens.txt").exists():
         return target
