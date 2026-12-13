@@ -5,14 +5,20 @@
 # sherpa-onnx's WebAssembly KWS target with the gigaspeech 3.3M int8 model
 # (the one voice's sherpa_kws.py downloads) baked into the .data file.
 # Only needed to change the model or the sherpa-onnx version: the built files
-# are committed, so no box builds them. Takes ~2 GB under ~/.cache/hai-voice/build
+# are committed, so no box builds them. Takes ~2 GB under ~/.cache/pronis/voice/build
 # (emsdk and the checkout) and 15-25 minutes.
 set -euo pipefail
 
 SHERPA_COMMIT=78022953788ff05f62f4a733c6268a5689efeb86
 EMSDK_VERSION=4.0.23  # the version sherpa-onnx's build script names as known to work
 HERE=$(cd "$(dirname "$0")" && pwd)
-WORK=${PRONIS_VOICE_BUILD:-$HOME/.cache/hai-voice/build}
+# The cache folder moved from ~/.cache/hai-voice: the new one when it exists, else the old one
+# when it exists, else the new one (the rule of sherpa_kws.cache_dir).
+CACHE=$HOME/.cache/pronis/voice
+if [ ! -e "$CACHE" ] && [ ! -L "$CACHE" ] && { [ -e "$HOME/.cache/hai-voice" ] || [ -L "$HOME/.cache/hai-voice" ]; }; then
+  CACHE=$HOME/.cache/hai-voice
+fi
+WORK=${PRONIS_VOICE_BUILD:-$CACHE/build}
 MODEL=$WORK/../sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
 GRAPH=epoch-12-avg-2-chunk-16-left-64
 

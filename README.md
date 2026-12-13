@@ -98,7 +98,7 @@ The process is long-lived on purpose. Loading the synthesizer takes seconds, and
 
 `WakeWord` (`src/voice/interfaces.py`) is the gate in front of the VAD: frames before the wake phrase never reach it. Two implementations: `AlwaysAwake` (`src/voice/wake.py`), for push-to-talk and the default of `--live`, and `SherpaWakeWord` (`src/voice/engines/sherpa_kws.py`), sherpa-onnx's open-vocabulary keyword spotter. The spotter is a 3.3M-parameter streaming recogniser that may only output the phrases it is given, so the phrase is text, not a trained model: `--wake "hey jarvis"` on `--live` or `--dictate`. Model and code are Apache-2.0; openWakeWord was the earlier plan and was set aside because its pre-trained phrase models are CC-BY-NC-SA (pronis `DECISIONS.md` D.3).
 
-The model (~20 MB) downloads on first use from the k2-fsa release into `~/.cache/hai-voice/`. `sentencepiece` (live group) turns the phrase into the model's word pieces at load.
+The model (~20 MB) downloads on first use from the k2-fsa release into `~/.cache/pronis/voice/` (a box that has not run setup keeps using `~/.cache/hai-voice/`). `sentencepiece` (live group) turns the phrase into the model's word pieces at load.
 
 Measured 2026-11-14 with Kokoro voices on a noise floor, not a microphone: 91% of "hey jarvis" utterances fire, 0 of 120 near-misses do ("hey Travis", "Jarvis Cocker"), at about 3% of one core. A miss depends on where the phrase falls against the model's audio chunks, so saying it again works. `scripts/live_wake_check.py` reruns that measurement for any phrase or threshold. A real room sets the threshold: raise `--wake-threshold` (default 0.1) on false wakes, lower it on misses.
 
@@ -143,7 +143,7 @@ await wake.arm(); // opens the microphone; disarm() closes it
 
 After a wake, `wake.js` measures quiet with an energy gate: three times the room's noise floor, learned while armed. `release()` goes back to listening without waiting for the quiet (call it when the person ends the recording by hand).
 
-The built files are committed, so nothing builds on a box. `web/build.sh` rebuilds them from a pinned sherpa-onnx commit (about 20 minutes, 2 GB under `~/.cache/hai-voice/build`); only needed to change the model or sherpa-onnx.
+The built files are committed, so nothing builds on a box. `web/build.sh` rebuilds them from a pinned sherpa-onnx commit (about 20 minutes, 2 GB under `~/.cache/pronis/voice/build`); only needed to change the model or sherpa-onnx.
 
 `web/check.py` checks a change end to end in headless Chrome whose fake microphone plays Kokoro saying "Hey Jarvis.", a beat, then a request, in four voices, and a clip of near-misses:
 
