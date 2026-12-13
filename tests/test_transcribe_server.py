@@ -181,4 +181,4 @@ def test_the_worker_names_itself_where_the_door_looks(tmp_path):
     comm = tmp_path / "comm"
     comm.write_text("python3\n")
     transcribe_server.name_process(str(comm))
-    assert comm.read_text() == "hai-whisper"
+    assert comm.read_text() == "pronis-whisper"

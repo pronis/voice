@@ -34,7 +34,7 @@ This used to be the loudest limit here: the 70M Zipformer returned upper case wi
 
 The seam still promises a string and no particular form, so this is a property of today's engine, not a guarantee. A consumer that cares should still replace the text it is showing rather than assume the two agree.
 
-It is close enough that surface now takes the `--stream` process's own closing line as the transcript by default and never re-decodes the recording (`HAI_VOICE_DOUBLE_SHOT` buys the second pass back). That is a decision about today's English-only model, and the reason the second pass is a setting rather than a deletion: `--transcribe` has 99 languages and this has one.
+It is close enough that surface now takes the `--stream` process's own closing line as the transcript by default and never re-decodes the recording (`PRONIS_VOICE_DOUBLE_SHOT` buys the second pass back). That is a decision about today's English-only model, and the reason the second pass is a setting rather than a deletion: `--transcribe` has 99 languages and this has one.
 
 ### The text may rewrite itself, not only grow
 

@@ -2,9 +2,9 @@
 Description=Pronis wake word ("hey jarvis", voice --wake-service)
 # Each question goes to surface over its socket; while that is down the
 # service logs and keeps listening, so this orders, it does not require.
-After=hai-surface.service
-Wants=hai-surface.service
-PartOf=hai.target
+After=pronis-surface.service
+Wants=pronis-surface.service
+PartOf=pronis.target
 ConditionPathExists=%h/.config/pronis/token
 ConditionPathExists=%h/.local/share/pronis/root/voice/.venv-live/bin/python
 
@@ -13,17 +13,13 @@ Type=exec
 WorkingDirectory=%h/.local/share/pronis/root/voice
 # Off in the cockpit's "hey jarvis" choice, it holds no microphone. It never
 # records from a Bluetooth headset (D.145); `PRONIS_WAKE_ARGS=--source <node.name>`
-# in wake.env names another microphone. A wake.env that still says HAI_WAKE_ARGS
-# works too (F7b removes that): PRONIS_WAKE_ARGS wins, even when empty, and neither
-# is given a default here, because a default would always be "set" and beat the other.
+# in wake.env names another microphone. No default is set here: a default would always be "set".
 # `$$` reaches sh as `$`; the unquoted expansion splits into words as systemd's own would.
-# The module is still `hai_voice` because surface's gpu.py reads the GPU holder's kind
-# from `-m hai_voice` on the command line, and only `hai_voice` matches there today.
+# surface's gpu.py reads the GPU holder's kind from `-m voice` on the command line.
 EnvironmentFile=-%h/.config/pronis/wake.env
-ExecStart=/bin/sh -c 'exec %h/.local/share/pronis/root/voice/.venv-live/bin/python -m hai_voice --wake-service $${PRONIS_WAKE_ARGS-$$HAI_WAKE_ARGS}'
+ExecStart=/bin/sh -c 'exec %h/.local/share/pronis/root/voice/.venv-live/bin/python -m voice --wake-service $$PRONIS_WAKE_ARGS'
 Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=hai.target
-Alias=hai-wake.service
+WantedBy=pronis.target

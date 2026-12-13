@@ -1,8 +1,7 @@
-"""The wake unit takes its extra arguments from wake.env under either key, PRONIS_ first.
+"""The wake unit takes its extra arguments from `PRONIS_WAKE_ARGS` in wake.env.
 
-The box step rewrites HAI_WAKE_ARGS to PRONIS_WAKE_ARGS in wake.env; until F7b a box that has not
-been rewritten, or a drop-in that still sets the old key, must keep its microphone choice. The
-unit's own ExecStart runs here with a stand-in interpreter that prints the arguments it was given.
+The box step rewrites HAI_WAKE_ARGS to PRONIS_WAKE_ARGS in wake.env; the old key is no longer read.
+The unit's own ExecStart runs here with a stand-in interpreter that prints its arguments.
 """
 
 from __future__ import annotations
@@ -39,16 +38,16 @@ def test_the_unit_reads_wake_env_from_the_pronis_folder_and_sets_no_default() ->
     text = UNIT.read_text()
     assert "EnvironmentFile=-%h/.config/pronis/wake.env" in text
     assert not re.search(r"^Environment=(PRONIS|HAI)_WAKE_ARGS", text, re.M), (
-        "a default of either key is always 'set' and would beat the other")
+        "a default is always 'set'")
 
 
 @pytest.mark.parametrize(("env", "extra"), [
     ({}, []),
-    ({"HAI_WAKE_ARGS": "--source mic.one"}, ["--source", "mic.one"]),
+    ({"HAI_WAKE_ARGS": "--source mic.one"}, []),
     ({"PRONIS_WAKE_ARGS": "--source mic.two"}, ["--source", "mic.two"]),
     ({"PRONIS_WAKE_ARGS": "--source mic.two", "HAI_WAKE_ARGS": "--source mic.one"},
      ["--source", "mic.two"]),
     ({"PRONIS_WAKE_ARGS": "", "HAI_WAKE_ARGS": "--source mic.one"}, []),
 ])
-def test_either_key_in_wake_env_reaches_the_service(tmp_path, env, extra) -> None:
-    assert _run(tmp_path, env) == ["-m", "hai_voice", "--wake-service", *extra]
+def test_the_pronis_key_in_wake_env_reaches_the_service(tmp_path, env, extra) -> None:
+    assert _run(tmp_path, env) == ["-m", "voice", "--wake-service", *extra]

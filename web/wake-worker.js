@@ -1,6 +1,6 @@
 /* wake-worker.js — the keyword spotter, off the page's main thread.
 
-   sherpa-onnx's open-vocabulary spotter (hai-os D.3, D.135), built to
+   sherpa-onnx's open-vocabulary spotter (D.3, D.135 of the composition), built to
    WebAssembly by build.sh with the gigaspeech 3.3M int8 model baked into the
    .data file. The page (wake.js) posts audio blocks at whatever rate its
    AudioContext runs (sherpa resamples to 16 kHz itself) and hears back one

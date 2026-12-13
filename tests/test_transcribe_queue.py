@@ -220,7 +220,7 @@ def test_report_summary_counts_every_outcome():
 
 def test_an_empty_queue_never_loads_the_model(vault, monkeypatch):
     run(vault, ScriptedFileTranscriber(Transcript("See you Saturday.", 0.94)))
-    monkeypatch.setenv("HAI_TEXTING_VAULT", str(vault))
+    monkeypatch.setenv("PRONIS_TEXTING_VAULT", str(vault))
 
     loads: list[str] = []
     monkeypatch.setattr("voice.engines.parakeet.load", lambda *a, **k: loads.append("load"))

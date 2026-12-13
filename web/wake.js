@@ -1,6 +1,6 @@
 /* wake.js — "hey jarvis" presses the microphone button, and quiet releases it.
 
-   One copy for every page with a microphone button (hai-os D.135): the cockpit
+   One copy for every page with a microphone button (D.135 of the composition): the cockpit
    serves this directory as `/wake/`, the guest app ships it in `public/wake/`.
    The phrase is spotted here, on the device, by the worker beside this file;
    nothing leaves the device until the page's own recorder starts.
@@ -19,10 +19,10 @@
    `report(state, detail)` draws it: "loading", "armed", "awake", "off", "error". */
 
 //: The phrase as the spotter's model spells it: sentencepiece pieces of
-//: "HEY JARVIS" against the model's bpe.model, then the label. hai-voice's
+//: "HEY JARVIS" against the model's bpe.model, then the label. voice's
 //: `sherpa_kws.keyword_line` computes the same line; test_web.py holds them equal.
 export const KEYWORDS = "▁HE Y ▁JA R VI S @HEY_JARVIS";
-//: The settings hai-voice measured: 91% recall, 0 of 120 near-misses (D.3).
+//: The settings voice measured: 91% recall, 0 of 120 near-misses (D.3).
 export const SCORE = 2.0;
 export const THRESHOLD = 0.1;
 
