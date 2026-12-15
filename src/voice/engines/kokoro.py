@@ -49,7 +49,9 @@ class ToneSynthesizer:
 
 
 def load(lang_code: str = "a", voice: str = DEFAULT_VOICE, device: str = "cpu"):
-    """First call downloads the Kokoro-82M weights (~330 MB) to the HuggingFace cache."""
+    """First call downloads the Kokoro-82M weights (~330 MB) and the voice to the HuggingFace
+    cache. The voice is fetched here, not on the first phrase: Talk speaks offline, so a
+    voice missing from the cache then is a reply with no sound."""
     if device == "cpu":
         # spaCy's thinc calls torch.cuda.device_count() and is_available() at import,
         # and each opens the NVIDIA device, waking a suspended card for a CPU voice.
@@ -62,4 +64,6 @@ def load(lang_code: str = "a", voice: str = DEFAULT_VOICE, device: str = "cpu"):
         torch.cuda.is_current_stream_capturing = lambda: False
     from kokoro import KPipeline
 
-    return KokoroSynthesizer(KPipeline(lang_code=lang_code, device=device), voice=voice)
+    pipeline = KPipeline(lang_code=lang_code, device=device)
+    pipeline.load_voice(voice)
+    return KokoroSynthesizer(pipeline, voice=voice)
