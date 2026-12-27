@@ -132,3 +132,89 @@ def test_a_wake_nobody_spoke_after_closes_without_asking():
 
     assert socket.closed
     assert not [m for m in socket.sent if m.get("end")]
+
+
+class Restarted(Exception):
+    """`os.execv` never returns; raising is how a stand-in ends the loop there."""
+
+
+def _serve_through(monkeypatch, tmp_path, picks):
+    """Run `serve` with stand-ins, the owner's setting taking each of `picks` in turn;
+    the command it restarted itself with, or None when it was still polling at the end."""
+    import contextlib
+    import sys
+
+    from voice import assembly, devices, wake_service
+    from voice.engines import silero
+
+    settings = tmp_path / "pronis" / "surface" / "model.json"
+    settings.parent.mkdir(parents=True)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    left = iter(picks)
+
+    class Polled(Exception):
+        pass
+
+    def choose(*_):
+        try:
+            settings.write_text(json.dumps({"wake": next(left)}))
+        except StopIteration:
+            raise Polled from None
+
+    class Pipeline:
+        def __init__(self, **_):
+            pass
+
+        def hear(self, frames):
+            choose()
+            return type("Turn", (), {"heard_speech": False})()
+
+    class Mic(contextlib.nullcontext):
+        def __init__(self, *_, **__):
+            super().__init__(self)
+
+        def frames(self):
+            return iter(())
+
+    def execv(path, argv):
+        raise Restarted(path, argv)
+
+    monkeypatch.setitem(sys.modules, "websockets", type(sys)("websockets"))
+    for name, member in (("exceptions", "WebSocketException"), ("sync.client", "connect")):
+        module = type(sys)(f"websockets.{name}")
+        setattr(module, member, type(member, (Exception,), {}))
+        monkeypatch.setitem(sys.modules, f"websockets.{name}", module)
+    monkeypatch.setattr(wake_service, "cockpit_token", lambda: "t")
+    monkeypatch.setattr(wake_service.time, "sleep", choose)
+    monkeypatch.setattr(wake_service.os, "execv", execv)
+    monkeypatch.setattr(sys, "orig_argv", ["python", "-m", "voice", "--wake-service"])
+    monkeypatch.setattr(assembly, "wake_word", lambda *_: object())
+    monkeypatch.setattr(silero, "load", lambda *_, **__: type("Vad", (), {"frame_size": 512})())
+    monkeypatch.setattr(devices, "list_sources", lambda *_: [])
+    monkeypatch.setattr(devices, "pick_source", lambda *_: "mic")
+    monkeypatch.setattr(devices, "CleanedSource", contextlib.nullcontext)
+    monkeypatch.setattr(devices, "Microphone", Mic)
+    monkeypatch.setattr("voice.pipeline.VoicePipeline", Pipeline)
+    choose()
+    try:
+        wake_service.serve(None, 0.1)
+    except Restarted as restarted:
+        return restarted.args
+    except Polled:
+        return None
+
+
+def test_switched_off_it_restarts_itself_to_give_the_models_memory_back(monkeypatch, tmp_path):
+    import sys
+
+    assert _serve_through(monkeypatch, tmp_path, ["2", ""]) == (
+        sys.executable, [sys.executable, "-m", "voice", "--wake-service"]
+    )
+
+
+def test_off_from_the_start_it_only_waits(monkeypatch, tmp_path):
+    assert _serve_through(monkeypatch, tmp_path, ["", "", ""]) is None, "nothing loaded to free"
+
+
+def test_another_setting_changed_while_on_keeps_the_models(monkeypatch, tmp_path):
+    assert _serve_through(monkeypatch, tmp_path, ["2", "4", "2"]) is None

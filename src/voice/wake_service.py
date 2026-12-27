@@ -11,7 +11,7 @@ The contract with surface, which this reaches over its socket and never imports:
 
 - the owner's quiet seconds are the `wake` key of its settings file
   (`$XDG_STATE_HOME/pronis/surface/model.json`, written atomically by `wake.set`);
-  "" or "0" is off, and off closes the microphone;
+  "" or "0" is off, and off closes the microphone and gives the models' memory back;
 - the phrase is its `wake_phrase` key, "" (or absent) for `DEFAULT_PHRASE`; a change
   rebuilds the spotter at the next look, no restart;
 - the utterance goes out as its `voice` frames, the first (empty) the moment the phrase
@@ -28,6 +28,7 @@ import json
 import logging
 import os
 import pathlib
+import sys
 import time
 from array import array
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -197,6 +198,11 @@ def serve(phrase_override: str | None, threshold: float, source_override: str | 
     )
     while True:
         quiet = quiet_seconds(path)
+        if not quiet and spotter is not None:
+            # torch and the models never leave a running process (307 MB held after "off",
+            # omarchy 2026-12-27), so it starts over in place: same pid, nothing loaded.
+            logger.info("switched off, starting over to free the models")
+            os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
         device = pick_source(list_sources(), source_override) if quiet else None
         if not device:
             if quiet:
