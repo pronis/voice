@@ -2825,6 +2825,8 @@ source = { editable = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -2838,6 +2840,7 @@ live = [
     { name = "faster-whisper" },
     { name = "kokoro" },
     { name = "onnx-asr", extra = ["cpu"] },
+    { name = "onnxruntime" },
     { name = "sentencepiece" },
     { name = "sherpa-onnx" },
     { name = "sherpa-onnx-core" },
@@ -2858,6 +2861,7 @@ stt = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "numpy", specifier = ">=2" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.6" },
 ]
@@ -2871,6 +2875,7 @@ live = [
     { name = "faster-whisper", specifier = ">=1.0" },
     { name = "kokoro", specifier = ">=0.9" },
     { name = "onnx-asr", extras = ["cpu"], specifier = ">=0.6" },
+    { name = "onnxruntime", specifier = ">=1.17" },
     { name = "sentencepiece", specifier = ">=0.2" },
     { name = "sherpa-onnx", specifier = ">=1.10" },
     { name = "sherpa-onnx-core" },

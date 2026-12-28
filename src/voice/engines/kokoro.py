@@ -59,6 +59,9 @@ def load(lang_code: str = "a", voice: str = DEFAULT_VOICE, device: str = "cpu"):
         # cuInit. CUDA_VISIBLE_DEVICES="" does not stop the open (strace, 2026-10-16).
         import torch
 
+        # More threads speak barely sooner for seven times the CPU: two sentences took
+        # 17.7 CPU s in 17.9 s on one, 124 CPU s in 15.0 s on ten (2026-12-28, 12 cores).
+        torch.set_num_threads(1)
         torch.cuda.is_available = lambda: False
         torch.cuda.device_count = lambda: 0
         torch.cuda.is_current_stream_capturing = lambda: False
