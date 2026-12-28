@@ -67,6 +67,45 @@ def test_silero_reset_forgets_the_talk_and_the_models_state():
     assert vad.process(WINDOW) is START
 
 
+def test_silero_model_carries_its_state_and_context_from_window_to_window(monkeypatch, tmp_path):
+    """The network is recurrent and reads the last 64 samples again: with either dropped it
+    still answers, only worse. The runtime is a stand-in, the arrays are real."""
+    np = importlib.import_module("numpy")
+    (tmp_path / "silero_vad" / "data").mkdir(parents=True)
+    (tmp_path / "silero_vad" / "__init__.py").write_text("raise ImportError('loads torch')")
+    (tmp_path / "silero_vad" / "data" / "silero_vad.onnx").write_bytes(b"")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    runs, opened = [], {}
+
+    class Session:
+        def __init__(self, path, sess_options, providers):
+            opened.update(path=path, threads=(sess_options.intra_op_num_threads,
+                                              sess_options.inter_op_num_threads))
+
+        def run(self, _outputs, inputs):
+            runs.append(inputs)
+            return np.array([[0.25]], dtype=np.float32), inputs["state"] + 1
+
+    monkeypatch.setitem(sys.modules, "onnxruntime", SimpleNamespace(
+        InferenceSession=Session, SessionOptions=SimpleNamespace))
+    from voice.engines import silero
+
+    model = silero.load().model
+    assert opened == {"path": str(tmp_path / "silero_vad" / "data" / "silero_vad.onnx"),
+                      "threads": (1, 1)}
+    first = [n / 1000 for n in range(FRAME_SIZE_16K)]
+    assert model(first) == 0.25
+    model([0.0] * FRAME_SIZE_16K)
+    model.reset()
+    model(first)
+    assert [run["input"].shape for run in runs] == [(1, 64 + FRAME_SIZE_16K)] * 3
+    assert [float(run["state"].max()) for run in runs] == [0.0, 1.0, 0.0]
+    assert np.allclose(runs[1]["input"][0, :64], first[-64:])
+    assert not runs[0]["input"][0, :64].any() and not runs[2]["input"][0, :64].any()
+    with pytest.raises(ValueError, match="512 samples"):
+        model([0.0] * 100)
+
+
 def test_silero_hands_over_normalized_floats():
     model = ScriptedModel([0.1])
     SileroVAD(model).process(array("h", [32_767, -32_768, 0]))
@@ -156,7 +195,8 @@ def test_kokoro_on_the_cpu_never_asks_the_gpu(monkeypatch):
     cuda = SimpleNamespace(
         is_available=probe, device_count=lambda: 1, is_current_stream_capturing=probe
     )
-    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=cuda))
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
+        cuda=cuda, set_num_threads=lambda n: seen.update(threads=n)))
 
     class Pipeline:
         def __init__(self, lang_code, device):
@@ -171,7 +211,7 @@ def test_kokoro_on_the_cpu_never_asks_the_gpu(monkeypatch):
     from voice.engines import kokoro
 
     kokoro.load()
-    assert seen == {"at_import": (False, 0, False, "cpu"), "voice": "af_heart"}
+    assert seen == {"at_import": (False, 0, False, "cpu"), "voice": "af_heart", "threads": 1}
 
 
 def test_tone_synthesizer_yields_one_chunk_per_word():

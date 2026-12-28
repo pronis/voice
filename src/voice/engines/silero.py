@@ -105,6 +105,9 @@ def load(sample_rate: int = SAMPLE_RATE, threshold: float = 0.5,
     # `find_spec` finds the package without importing it, which would load torch.
     package = find_spec("silero_vad")
     if package is None or not package.submodule_search_locations:
-        raise ModuleNotFoundError("silero-vad is not installed: uv sync --group live")
+        raise ModuleNotFoundError(
+            "silero-vad is in the `live` dependency group. Install it with: "
+            "UV_PROJECT_ENVIRONMENT=.venv-live uv sync --group live --group stt"
+        )
     model = Path(package.submodule_search_locations[0]) / "data" / "silero_vad.onnx"
     return SileroVAD(OnnxModel(model), threshold, min_silence_ms)
