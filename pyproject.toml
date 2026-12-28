@@ -28,9 +28,11 @@ dev = ["pytest>=8", "ruff>=0.6"]
 live = [
   # The default assembly's own VAD and TTS. Undeclared until 2026-09-08, which meant
   # `build_pipeline` -- what both `python -m voice` modes call -- imported three
-  # packages no install line anywhere would have given you. Both pull torch; `torch`
-  # is named anyway because engines/silero.py imports it directly.
+  # packages no install line anywhere would have given you. Both pull torch. The voice
+  # activity detector itself runs without it: engines/silero.py takes only the model
+  # file from silero-vad and runs it on onnxruntime.
   "silero-vad>=5.1",
+  "onnxruntime>=1.17",
   "torch>=2.0",
   # silero-vad's own dependency, named so [tool.uv.sources] gives it the CPU build too.
   "torchaudio",
@@ -70,7 +72,7 @@ gpu = [
 ]
 
 # torch's CPU build, on every box: nothing in the live group runs on a GPU (Kokoro is pinned
-# to the CPU, Silero runs there), and PyPI's default Linux wheel pulls about 3 GB of CUDA
+# to the CPU), and PyPI's default Linux wheel pulls about 3 GB of CUDA
 # libraries the box never loads. The GPU worker's own CUDA wheels are the `gpu` group's.
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }

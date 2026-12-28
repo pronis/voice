@@ -199,8 +199,8 @@ def serve(phrase_override: str | None, threshold: float, source_override: str | 
     while True:
         quiet = quiet_seconds(path)
         if not quiet and spotter is not None:
-            # torch and the models never leave a running process (307 MB held after "off",
-            # omarchy 2026-12-27), so it starts over in place: same pid, nothing loaded.
+            # The runtimes and the models never leave a running process, so it starts over
+            # in place: same pid, nothing loaded.
             logger.info("switched off, starting over to free the models")
             os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
         device = pick_source(list_sources(), source_override) if quiet else None

@@ -52,9 +52,10 @@ Nothing publishes off-process. A live session is a foreground process holding a 
 | `src/voice/engines/parakeet.py` | Parakeet TDT 0.6B v3 behind `FileTranscriber`, ONNX INT8 on CPU |
 | `src/voice/engines/sherpa_onnx.py` | Nemotron Speech Streaming 0.6B behind `StreamingTranscriber`, over sherpa-onnx |
 | `src/voice/engines/sherpa_kws.py` | sherpa-onnx open-vocabulary keyword spotter behind `WakeWord`; the phrase is text, the model downloads to `~/.cache/pronis/voice/` |
-| `src/voice/engines/silero.py` | Silero VAD behind `VAD` |
+| `src/voice/engines/silero.py` | Silero VAD behind `VAD`, its ONNX model on onnxruntime, so a listener left on all day loads no torch |
 | `src/voice/engines/kokoro.py` | Kokoro behind `Synthesizer` |
 | `scripts/fetch_models.py` | pulls the weights; nothing downloads at import time |
+| `scripts/vad_check.py` | the VAD against the `silero-vad` package's own torch model, window by window; run after an upgrade of either package |
 | `scripts/live_wake_check.py` | wake-word recall and false wakes on Kokoro speech, over lead-in offsets |
 
 ## Gate

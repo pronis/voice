@@ -21,39 +21,56 @@ from voice.engines.whisper import FasterWhisperTranscriber
 from voice.interfaces import StreamingTranscriber, VadEvent
 
 
-class FakeVadIterator:
-    """Stands in for silero_vad.VADIterator: a dict per window, or nothing."""
+class ScriptedModel:
+    """Stands in for the ONNX model: the probability of speech, one per window."""
 
-    def __init__(self, results):
-        self.results = list(results)
+    def __init__(self, probabilities):
+        self.probabilities = list(probabilities)
         self.calls = []
         self.resets = 0
 
-    def reset_states(self):
+    def reset(self):
         self.resets += 1
 
-    def __call__(self, chunk):
-        self.calls.append(chunk)
-        return self.results.pop(0) if self.results else None
+    def __call__(self, samples):
+        self.calls.append(samples)
+        return self.probabilities.pop(0)
 
 
-def test_silero_adapter_maps_dicts_onto_events():
-    iterator = FakeVadIterator([None, {"start": 0.5}, {}, {"end": 1.5}])
-    vad = SileroVAD(iterator, as_tensor=list)
-    frame = array("h", [1_000] * FRAME_SIZE_16K)
+START, END = VadEvent.SPEECH_START, VadEvent.SPEECH_END
+WINDOW = array("h", [1_000] * FRAME_SIZE_16K)
+
+
+def test_silero_starts_on_speech_and_ends_after_the_silence_it_was_given():
+    # 100 ms is 1600 samples: the end falls on the fourth further window after the first quiet one.
+    model = ScriptedModel([0.1, 0.5, 0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1])
+    vad = SileroVAD(model, min_silence_ms=100)
 
     assert vad.frame_size == FRAME_SIZE_16K
-    assert [vad.process(frame) for _ in range(4)] == [
-        None, VadEvent.SPEECH_START, None, VadEvent.SPEECH_END
-    ]
+    events = [vad.process(WINDOW) for _ in range(9)]
+    assert events == [None, START, None, None, None, None, None, END, None]
+
+
+def test_silero_a_dip_is_neither_speech_nor_silence_and_speech_restarts_the_wait():
+    """0.35 to 0.5 leaves a talk as it is (0.15 of slack), and one loud window clears the wait."""
+    model = ScriptedModel([0.9, 0.36, 0.1, 0.1, 0.1, 0.9, 0.1, 0.1, 0.1, 0.1, 0.1])
+    vad = SileroVAD(model, min_silence_ms=100)
+    assert [vad.process(WINDOW) for _ in range(11)] == [START] + [None] * 9 + [END]
+
+
+def test_silero_reset_forgets_the_talk_and_the_models_state():
+    model = ScriptedModel([0.9, 0.9])
+    vad = SileroVAD(model)
+    assert vad.process(WINDOW) is START
     vad.reset()
-    assert iterator.resets == 1
+    assert model.resets == 1
+    assert vad.process(WINDOW) is START
 
 
-def test_silero_adapter_hands_over_normalized_floats():
-    iterator = FakeVadIterator([])
-    SileroVAD(iterator, as_tensor=list).process(array("h", [32_767, -32_768, 0]))
-    chunk = iterator.calls[0]
+def test_silero_hands_over_normalized_floats():
+    model = ScriptedModel([0.1])
+    SileroVAD(model).process(array("h", [32_767, -32_768, 0]))
+    chunk = model.calls[0]
     assert len(chunk) == 3
     assert all(-1.0 <= value <= 1.0 for value in chunk)
     assert abs(chunk[0] - 1.0) < 1e-4
