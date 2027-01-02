@@ -5,7 +5,9 @@ context already sends a lent box, so the door can aim at this worker the same wa
 One request at a time: the card is small and a second decode would only fight the
 first for it. The worker exits after `PRONIS_WHISPER_IDLE_S` seconds without a request,
 which frees the VRAM and lets the NVIDIA card suspend; a socket unit starts it again
-on the next connection. Stdlib only, apart from the engine loaded on the first request.
+on the next connection. `POST /v1/audio/transcriptions/warm` loads the model with no clip, so a
+microphone that has just opened pays the start while the person still speaks. Stdlib only,
+apart from the engine loaded on the first request.
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ from .audio import read_wav
 from .engines.whisper import FasterWhisperTranscriber
 
 DEFAULT_PORT = 18715
+PATH = "/v1/audio/transcriptions"
+WARM_PATH = PATH + "/warm"
 DEFAULT_MODEL = "large-v3-turbo"
 ALLOWED_MODELS = ("large-v3-turbo", "large-v3", "distil-large-v3")
 MAX_BODY = 25 * 1024 * 1024
@@ -162,11 +166,11 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(404, "not found", "not_found_error")
 
     def do_POST(self):
-        if self.path != "/v1/audio/transcriptions":
+        if self.path not in (PATH, WARM_PATH):
             return self.fail(404, "not found", "not_found_error")
         self.server.begin()
         try:
-            self.reply(200, self.transcribe())
+            self.reply(200, self.transcribe() if self.path == PATH else self.warm())
         except BadRequest as error:
             self.fail(error.status, str(error), error.kind)
         except Exception as error:  # a model fault must answer, not kill the worker
@@ -174,14 +178,36 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.server.end()
 
-    def transcribe(self) -> dict:
+    def body(self) -> bytes:
         try:
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:
             raise BadRequest("Content-Length is required") from None
         if length > MAX_BODY:
             raise BadRequest(f"body over {MAX_BODY} bytes", 413, "invalid_request_error")
-        fields = parse_form(self.headers.get("Content-Type", ""), self.rfile.read(length))
+        return self.rfile.read(length)
+
+    def load(self, name: str):
+        """The resident model, the server's lock held by the caller."""
+        try:
+            return self.server.transcriber(name)
+        except Exception as error:  # no CUDA, no wheels, out of memory
+            message = f"model {name} did not load: {error}"
+            raise BadRequest(message, 503, "unavailable") from error
+
+    def warm(self) -> dict:
+        try:
+            asked = json.loads(self.body() or b"{}")
+        except ValueError:
+            raise BadRequest("expected a JSON body") from None
+        name = self.server.pick_model(asked.get("model") if isinstance(asked, dict) else None)
+        with self.server.lock:
+            if self.server.resident is None or self.server.resident[0] != name:
+                self.load(name).warm()
+        return {"model": name}
+
+    def transcribe(self) -> dict:
+        fields = parse_form(self.headers.get("Content-Type", ""), self.body())
         if "file" not in fields or not fields["file"][0]:
             raise BadRequest("a `file` field is required")
 
@@ -199,11 +225,7 @@ class Handler(BaseHTTPRequestHandler):
             raise BadRequest(f"not a 16-bit WAV: {error}") from None
         name = self.server.pick_model(text("model"))
         with self.server.lock:
-            try:
-                engine = self.server.transcriber(name)
-            except Exception as error:  # no CUDA, no wheels, out of memory
-                message = f"model {name} did not load: {error}"
-                raise BadRequest(message, 503, "unavailable") from error
+            engine = self.load(name)
             engine.language = language
             return {"text": engine.transcribe(samples, rate)}
 
@@ -211,9 +233,13 @@ class Handler(BaseHTTPRequestHandler):
 def load_gpu(name: str) -> FasterWhisperTranscriber:
     from faster_whisper import WhisperModel
 
-    return FasterWhisperTranscriber(
-        WhisperModel(name, device="cuda", compute_type="int8_float16"), beam_size=5, vad_filter=True
-    )
+    options = {"device": "cuda", "compute_type": "int8_float16"}
+    try:
+        # Asking the hub whether the weights changed costs up to a second of every start.
+        model = WhisperModel(name, local_files_only=True, **options)
+    except FileNotFoundError:  # not downloaded yet (huggingface_hub's LocalEntryNotFoundError)
+        model = WhisperModel(name, **options)
+    return FasterWhisperTranscriber(model, beam_size=5, vad_filter=True)
 
 
 def serve(port: int, load, default_model: str, idle_s: float) -> int:

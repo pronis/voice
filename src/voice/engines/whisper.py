@@ -32,6 +32,16 @@ class FasterWhisperTranscriber:
         )
         return " ".join(segment.text.strip() for segment in segments).strip()
 
+    def warm(self) -> None:
+        """One second of silence through the model: the first decode on a GPU sets it up, which
+        takes about a second that a person's first sentence would otherwise wait for."""
+        silence = wav_bytes([0] * 16000, 16000)
+        for vad in {False, self.vad_filter}:
+            segments, _info = self.model.transcribe(
+                io.BytesIO(silence), language="en", beam_size=self.beam_size, vad_filter=vad
+            )
+            list(segments)  # the decode runs as its segments are read
+
 
 class ScriptedTranscriber:
     """Returns fixed text — the STT stand-in for wiring and barge-in tests."""

@@ -23,6 +23,10 @@ class FakeModel:
     def __init__(self, name):
         self.name = name
         self.language = "unset"
+        self.warmed = 0
+
+    def warm(self):
+        self.warmed += 1
 
     def transcribe(self, samples, rate):
         return f"{self.name}|{self.language}|{len(samples)}|{rate}"
@@ -84,6 +88,19 @@ def test_a_transcription_goes_through_the_model(worker):
     server = worker()
     status, body = post(server, {"file": WAV, "language": "fr", "response_format": "json"})
     assert (status, body) == (200, {"text": f"{DEFAULT_MODEL}|fr|4|16000"})
+
+
+def test_warming_loads_and_runs_the_model_once_before_any_clip(worker):
+    server = worker()
+    warm = "/v1/audio/transcriptions/warm"
+    for _ in range(2):
+        status, _body = post(server, {}, path=warm, raw=b'{"model": "large-v3"}')
+        assert status == 200
+    assert worker.loaded == ["large-v3"] and server.resident[1].warmed == 1
+    status, body = post(server, {"file": WAV, "model": "large-v3"})
+    assert status == 200 and body["text"].startswith("large-v3|")
+    assert worker.loaded == ["large-v3"]  # the clip found it loaded
+    assert post(server, {}, path=warm, raw=b"{")[0] == 400
 
 
 def test_a_bad_language_is_a_400(worker):
